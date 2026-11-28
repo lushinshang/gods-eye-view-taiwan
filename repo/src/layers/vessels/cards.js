@@ -18,6 +18,21 @@ const AGENCY_LABEL_KEYS = Object.freeze({
   'japan-coast-guard': msg('Suspected: Japan Coast Guard'),
 });
 
+// How strong each agency guess actually is (see vesselAgencyClassification.js
+// for the three levels). The zh-Hant catalog entries for these keys must be
+// worded the same as AGENCY_CONFIDENCE_LABELS_ZH there, so the Taiwan-only
+// panels (which render that constant directly, bypassing i18n) and this
+// global overlay never disagree about how confident a classification is.
+const AGENCY_CONFIDENCE_LABEL_KEYS = Object.freeze({
+  'mmsi-confirmed': msg(
+    'Confirmed: MMSI cross-referenced against independent sources',
+  ),
+  'name-pattern': msg(
+    'Guessed from callsign pattern (CCG + hull number); not cross-referenced',
+  ),
+  'curated-name': msg('Guessed from a known-name list; not cross-referenced'),
+});
+
 export function createCards({
   vesselState,
   services,
@@ -123,6 +138,9 @@ export function createCards({
       `MMSI ${record.mmsi || '--'} · ${formatPositionTime(record)}${stale ? ` · ${t('STALE')}` : ''}`,
     );
     const agency = classifyVesselAgency(record);
+    if (agency) {
+      details.push(t(AGENCY_CONFIDENCE_LABEL_KEYS[agency.confidence]));
+    }
     return {
       id: vesselOverlayEntryId(record),
       actionable: Boolean(record?.mmsi),

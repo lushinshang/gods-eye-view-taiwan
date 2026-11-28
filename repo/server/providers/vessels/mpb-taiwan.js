@@ -307,6 +307,7 @@ export function convertTaiwanVesselRows(geojson, now = Date.now()) {
       categoryName: category.name,
       color: category.color,
       iconShape: category.icon,
+      agencyConfidence: agencyGuess?.confidence,
       destination: 'Taiwan Coastal / Port',
       speed: sog,
       course: cog,

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, computed } from 'vue';
 import { taiwanVesselsManager } from '../../../layers/taiwanVessels/taiwanManager.js';
+import { AGENCY_CONFIDENCE_LABELS_ZH } from '../../../data/vesselAgencyClassification.js';
 import TaiwanAiAdvisor from './TaiwanAiAdvisor.vue';
 
 const isExpanded = ref(true);
@@ -66,6 +67,12 @@ const isMasterEnabled = computed({
 
 const stats = computed(() => managerState.value.stats);
 const selectedVessel = computed(() => managerState.value.selectedVessel);
+
+/** Plain-language confidence label for a machine-guessed agency, or '' when
+ * the vessel isn't one of the 3 agency-guess categories. */
+function agencyConfidenceLabel(vessel) {
+  return AGENCY_CONFIDENCE_LABELS_ZH[vessel?.agencyConfidence] || '';
+}
 
 // The 3 agency-classification guess categories (see
 // server/providers/vessels/mpb-taiwan.js's AGENCY_GUESS_CATEGORIES) — their
@@ -295,6 +302,7 @@ function closeTraffic() {
           <div class="detail-grid">
             <div class="detail-item"><span class="k">MMSI:</span> <span class="v">{{ mmsiDisplay(selectedVessel) }}</span></div>
             <div class="detail-item"><span class="k">類型:</span> <span class="v" :style="{ color: selectedVessel.color }">{{ selectedVessel.categoryName }}</span></div>
+            <div class="detail-item full-width" v-if="agencyConfidenceLabel(selectedVessel)"><span class="k">查證依據:</span> <span class="v">{{ agencyConfidenceLabel(selectedVessel) }}</span></div>
             <div class="detail-item" v-if="selectedVessel.imo"><span class="k">IMO:</span> <span class="v">{{ selectedVessel.imo }}</span></div>
             <div class="detail-item" v-if="selectedVessel.callSign"><span class="k">呼號:</span> <span class="v">{{ selectedVessel.callSign }}</span></div>
             <div class="detail-item"><span class="k">航速:</span> <span class="v">{{ selectedVessel.speed != null ? selectedVessel.speed + ' 節' : '未知' }}</span></div>

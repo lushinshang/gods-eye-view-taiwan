@@ -41,6 +41,22 @@ import { lookupVerifiedMmsi } from './vesselMmsiWatchlist.js';
 
 /** @typedef {'china-coast-guard'|'china-research'|'japan-coast-guard'} VesselAgencyCategory */
 
+/**
+ * Plain-language (Traditional Chinese) explanation of each confidence level,
+ * for UI surfaces that render this module's output directly without going
+ * through the i18n catalog (e.g. the Taiwan-only panels, which are
+ * zh-Hant-only by convention). `src/layers/vessels/cards.js` renders the
+ * same confidence via the i18n pipeline instead (msg()/t()); its zh-Hant
+ * catalog entries must stay worded the same as this map so the two surfaces
+ * never disagree about how confident a classification is.
+ * @type {Record<'mmsi-confirmed'|'name-pattern'|'curated-name', string>}
+ */
+export const AGENCY_CONFIDENCE_LABELS_ZH = Object.freeze({
+  'mmsi-confirmed': 'MMSI 雙來源互證',
+  'name-pattern': '呼號格式比對（CCG+編號），未經來源互證',
+  'curated-name': '船名比對已知清單，未經來源互證',
+});
+
 const CHINA_COAST_GUARD_NAME_PATTERN = /^CCG\s*\d+$/i;
 
 // Chinese government research vessel names recurring across sources in the

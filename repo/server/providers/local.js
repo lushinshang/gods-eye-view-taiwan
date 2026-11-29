@@ -21,6 +21,7 @@ import { adsbLolProxy } from './aircraft/adsb-lol.js';
 import { aisLiveProxy } from './vessels/ais-live.js';
 import { taiwanVesselsProxy } from './vessels/mpb-taiwan.js';
 import { taiwanTracksProxy } from './vessels/taiwan-tracks.js';
+import { taiwanMndDailyProxy } from './military/taiwan-mnd-daily.js';
 import { taiwanTrafficProxy } from './traffic/taiwan-traffic.js';
 import { ollamaAdvisorProxy } from './ai/ollama-advisor.js';
 import { trackBackfillProxies } from './aircraft/tracks.js';
@@ -78,6 +79,7 @@ function localProviderPlugins({
     aisLiveProxy(),
     taiwanVesselsProxy(),
     taiwanTracksProxy(),
+    taiwanMndDailyProxy(),
     taiwanTrafficProxy(),
     ollamaAdvisorProxy(),
     trackBackfillProxies(),

@@ -18,7 +18,6 @@ export const PANEL_RAIL_ITEMS = Object.freeze({
     shownBy: 'active',
   },
   'utilities-panel': { icon: 'handyman', label: msg('UTILITIES') },
-  'scene-panel': { icon: 'movie', label: msg('AUTHORING') },
   'pp-toggles': { icon: 'tune', label: msg('DISPLAY') },
   'cctv-panel': { icon: 'videocam', label: msg('CCTV') },
   'weather-panel': { icon: 'partly_cloudy_day', label: msg('WEATHER') },

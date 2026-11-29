@@ -208,7 +208,7 @@ const HYGIENE_SECTIONS = ['console'];
 /**
  * ESC arbitration — the two defects that motivated the yield design, plus the
  * yield itself. Driven through the real body classes, because that is exactly
- * what Cockpit and the Scene director set.
+ * what Cockpit and Scene playback set.
  */
 async function runArbitrationSection(page, { shots, consoleErrors }) {
   await section('esc-arbitration', async () => {

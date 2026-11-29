@@ -112,7 +112,7 @@ export const ACTION_DESCRIPTIONS = {
   },
   set_panel_open: {
     description:
-      'Visual Presets/styles/filters=control-panel; Scenes/saved scenes=scene-panel; Voice Settings=voice-settings; voice control/Preview=voice-preview; Provider Settings/API keys=provider-settings. Voice panels exit Cockpit directly.',
+      'Visual Presets/styles/filters=control-panel; Voice Settings=voice-settings; voice control/Preview=voice-preview; Provider Settings/API keys=provider-settings. Voice panels exit Cockpit directly.',
     $position: 1,
   },
   set_voice_inactivity_timeout: {
@@ -283,19 +283,6 @@ export const ACTION_DESCRIPTIONS = {
               $position: 1,
             },
           },
-        },
-      },
-    },
-  },
-  control_scene: {
-    description:
-      'Cinematic scene playback: list scenes, play one scene by name, stop, advance, or read status. Play starts a single named scene and returns immediately.',
-    $position: 1,
-    parameters: {
-      properties: {
-        sceneId: {
-          description: 'Scene id or (partial) title for play.',
-          $position: 1,
         },
       },
     },

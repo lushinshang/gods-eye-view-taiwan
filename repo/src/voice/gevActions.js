@@ -8,7 +8,6 @@ import { SPEECH_BUILDERS, attachVoiceResult } from './speech.js';
 import { resolveDeicticArgs } from './deixis.js';
 export { readLayerLifecycleSummary } from './layerSummary.js';
 import { defaultGeospatial } from '../search/defaults.js';
-import { msg } from '../i18n/index.js';
 import { useProviderSettingsStore } from '../ui/stores/providerSettings.js';
 import { applicationPinia } from '../ui/vueRuntime.js';
 import * as Cesium from 'cesium';
@@ -113,9 +112,6 @@ const PANEL_ALIASES = new Map([
   ['drawing', 'utilities-panel'],
   ['import', 'utilities-panel'],
   ['import files', 'utilities-panel'],
-  ['authoring', 'scene-panel'],
-  ['scenes', 'scene-panel'],
-  ['scene', 'scene-panel'],
   ['post processing', 'pp-toggles'],
   ['hud controls', 'pp-toggles'],
   ['map stack', 'control-panel'],
@@ -137,7 +133,6 @@ const PANEL_IDS = new Set([
   'radio-panel',
   'global-context-panel',
   'utilities-panel',
-  'scene-panel',
   'pp-toggles',
   'weather-panel',
   'recent-imagery-panel',
@@ -267,7 +262,6 @@ export function createGevActionRunner({
   viewer,
   styleManager,
   dataManager,
-  sceneDirector = null,
   annotations = null,
   placeSearch = unavailablePlaceSearch,
   floorServices = defaultFloorServices,
@@ -1292,12 +1286,7 @@ export function createGevActionRunner({
     }
 
     if (name === 'get_current_view_state') {
-      return getCurrentViewState(
-        viewer,
-        styleManager,
-        dataManager,
-        sceneDirector,
-      );
+      return getCurrentViewState(viewer, styleManager, dataManager);
     }
 
     if (name === 'set_hud') {
@@ -1380,10 +1369,6 @@ export function createGevActionRunner({
         );
       }
       return out;
-    }
-
-    if (name === 'control_scene') {
-      return controlScene(sceneDirector, args);
     }
 
     if (name === 'control_cctv') {
@@ -1736,73 +1721,6 @@ export function normalizeStackId(value) {
     .toLowerCase();
   if (!raw) return null;
   return STACK_ALIASES.get(raw) || null;
-}
-
-/**
- * Voice scene playback control. Playback is fire-and-forget: startScene
- * sequences shots for minutes and must not block the realtime tool loop.
- */
-function controlScene(sceneDirector, args = {}) {
-  if (!sceneDirector) {
-    return {
-      ok: false,
-      action: 'control_scene',
-      error: 'Scene director unavailable',
-    };
-  }
-  const sceneAction = String(args.action || '').toLowerCase();
-
-  if (sceneAction === 'list') {
-    return {
-      ok: true,
-      action: 'control_scene',
-      scenes: sceneDirector.listScenes(),
-      ...sceneDirector.getPlaybackStatus(),
-    };
-  }
-  if (sceneAction === 'status') {
-    return {
-      ok: true,
-      action: 'control_scene',
-      ...sceneDirector.getPlaybackStatus(),
-    };
-  }
-  if (sceneAction === 'stop') {
-    sceneDirector.stopScene(msg('Stopped by voice'));
-    return { ok: true, action: 'control_scene', running: false };
-  }
-  if (sceneAction === 'next') {
-    sceneDirector.runNextScene();
-    return { ok: true, action: 'control_scene', advanced: true };
-  }
-  if (sceneAction === 'play') {
-    if (sceneDirector.running) {
-      return {
-        ok: false,
-        action: 'control_scene',
-        error: 'A scene is already running — stop it first',
-      };
-    }
-    const scene = args.sceneId
-      ? sceneDirector.findSceneByQuery(args.sceneId)
-      : sceneDirector.listScenes()[0] || null;
-    if (!scene) {
-      return {
-        ok: false,
-        action: 'control_scene',
-        error: `No scene matched "${args.sceneId || ''}"`,
-        scenes: sceneDirector.listScenes(),
-      };
-    }
-    void sceneDirector.startScene(scene.id, { single: true });
-    return {
-      ok: true,
-      action: 'control_scene',
-      playing: scene.title,
-      shots: scene.shots,
-    };
-  }
-  throw new Error(`Unknown scene action: ${args.action || 'missing'}`);
 }
 
 /** Voice CCTV control over the cctv layer module's public surface. */
@@ -3585,17 +3503,11 @@ function normalizeLocationId(value) {
   return null;
 }
 
-function getCurrentViewState(
-  viewer,
-  styleManager,
-  dataManager,
-  sceneDirector = null,
-) {
+function getCurrentViewState(viewer, styleManager, dataManager) {
   return getWorldPacket({
     viewer,
     styleManager,
     dataManager,
-    sceneDirector,
   });
 }
 

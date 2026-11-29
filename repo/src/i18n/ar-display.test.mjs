@@ -93,15 +93,21 @@ test('Arabic uses all six plural forms and spaced HUD units', () => {
     setLocale('ar');
     assert.deepEqual(
       [0, 1, 2, 3, 11, 100].map((n) =>
-        plain(tn(n, '{count} SOURCE', '{count} SOURCES')),
+        plain(
+          tn(
+            n,
+            '{count} cameras loaded · click a camera to activate',
+            '{count} cameras loaded · click a camera to activate',
+          ),
+        ),
       ),
       [
-        '0 مصدر',
-        'مصدر واحد (1)',
-        'مصدران (2)',
-        '3 مصادر',
-        '11 مصدرًا',
-        '100 مصدر',
+        'لا كاميرات محمّلة (0) · انقر على كاميرا لتفعيلها',
+        'كاميرا واحدة محمّلة (1) · انقر عليها لتفعيلها',
+        'كاميرتان محمّلتان (2) · انقر على كاميرا لتفعيلها',
+        '3 كاميرات محمّلة · انقر على كاميرا لتفعيلها',
+        '11 كاميرا محمّلة · انقر على كاميرا لتفعيلها',
+        '100 كاميرا محمّلة · انقر على كاميرا لتفعيلها',
       ],
     );
     assert.equal(hudQuantity(2069, 'km', 1), '2069.0 كم');

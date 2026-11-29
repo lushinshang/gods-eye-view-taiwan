@@ -9,8 +9,6 @@ import { useWorldOverlayActionsStore } from '../stores/worldOverlayActions.js';
 import { vClassToggle } from '../rail/classToggle.js';
 import ImagerySplitView from './panels/ImagerySplitView.vue';
 import MissionReplayOverlay from './panels/MissionReplayOverlay.vue';
-import DataPacks from './panels/DataPacks.vue';
-import SceneInteractions from './panels/SceneInteractions.vue';
 import SplitFlapText from './panels/SplitFlapText.vue';
 import WindInspectionMarker from './panels/WindInspectionMarker.vue';
 import CelestialRing from './panels/CelestialRing.vue';
@@ -110,9 +108,7 @@ const vToastText = {
   </Teleport>
 
   <ImagerySplitView />
-  <DataPacks />
   <CelestialRing />
-  <SceneInteractions />
   <WindInspectionMarker />
   <MissionReplayOverlay />
   <ScreenAnnotations />

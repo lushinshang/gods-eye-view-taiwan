@@ -150,18 +150,6 @@
     min-height: 0;
   }
 
-  #scene-panel {
-    top: auto;
-    right: 16px;
-    left: 16px;
-    width: auto;
-    bottom: 12px;
-  }
-
-  #scene-panel.collapsed {
-    width: auto;
-  }
-
   #left-panel-stack {
     top: 70px;
     right: 16px;
@@ -226,25 +214,17 @@
   #left-panel-stack > #street-level-panel,
   #left-panel-stack > #global-context-panel,
   #left-panel-stack > #utilities-panel,
-  #left-panel-stack > #scene-panel,
   #left-panel-stack > #data-panel.collapsed,
   #left-panel-stack > #cctv-panel.collapsed,
   #left-panel-stack > #street-level-panel.collapsed,
   #left-panel-stack > #global-context-panel.collapsed,
-  #left-panel-stack > #utilities-panel.collapsed,
-  #left-panel-stack > #scene-panel.collapsed {
+  #left-panel-stack > #utilities-panel.collapsed {
     position: relative;
     top: auto;
     right: auto;
     bottom: auto;
     left: auto;
     width: 100%;
-  }
-
-  #scene-runtime {
-    top: 16px;
-    max-width: calc(100vw - 24px);
-    text-align: center;
   }
 }
 

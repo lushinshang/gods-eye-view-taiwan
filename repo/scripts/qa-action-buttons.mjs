@@ -4,7 +4,6 @@
  * QA_BASE_URL=http://127.0.0.1:4179 node scripts/qa-action-buttons.mjs
  * Uses the installed CCTV controller with fixture camera/action ports to prove
  * native dispatch/disabled/teardown without providers or world calibration writes.
- * Real Scene authoring/playback remains covered by qa-scene-controls.mjs.
  */
 import fs from 'node:fs';
 import puppeteer from 'puppeteer';
@@ -60,9 +59,7 @@ try {
     ];
     const ordinary = ids.map((id) => document.getElementById(id));
     const generated = [
-      ...document.querySelectorAll(
-        '.scene-shot-btn, [data-director-authoring] button',
-      ),
+      ...document.querySelectorAll('.scene-shot-btn'),
     ];
     const toggles = [
       'cctv-enable-btn',
@@ -257,7 +254,7 @@ try {
 
   for (const width of [1440, 620, 390]) {
     await page.setViewport({ width, height: 900 });
-    for (const panel of ['scene-panel', 'cctv-panel']) {
+    for (const panel of ['cctv-panel']) {
       await page.evaluate((panel) => {
         window.__godsEyeView.styleManager.setPanelCollapsed(panel, false, {
           persist: false,
@@ -309,7 +306,7 @@ try {
       document.getElementById('loading-screen')?.classList.contains('hidden'),
     { timeout: 60000 },
   );
-  for (const panel of ['scene-panel', 'cctv-panel']) {
+  for (const panel of ['cctv-panel']) {
     await page.evaluate((panel) => {
       window.__godsEyeView.styleManager.setPanelCollapsed(panel, false, {
         persist: false,

@@ -57,7 +57,7 @@ Keep the verb in agreement: «{count} Station meldet» / «{count} Stationen mel
 | ascent / replay / payload / stage / downrange  | Aufstieg / Replay, Wiedergabe / Nutzlast / Stufe / Downrange           |
 | contact / tracking                             | Kontakt / Verfolgung                                                   |
 | installation / site                            | Anlage / Standort                                                      |
-| mapped / observed                              | kartiert / beobachtet (Bhote chip OBSERVED IMAGERY: REALE BILDDATEN)   |
+| mapped / observed                              | kartiert / beobachtet                                                  |
 | camera / CCTV camera / camera badge            | Kamera / CCTV-Kamera / Kamera-Markierung                               |
 | earthquake / active fire / fire perimeter      | Erdbeben / aktiver Brand / Brandgrenze                                 |
 | cyclone / advisory (NHC/CPHC) / cone           | Wirbelsturm / Lagebericht (not «Warnung») / Kegel                      |
@@ -104,5 +104,4 @@ Keep the verb in agreement: «{count} Station meldet» / «{count} Stationen mel
 | DIRECTORY BAND / {category} BAND (radio dial)  | SENDERSKALA / SENDERSKALA · {category} (not «-BAND»: «ROCK-BAND»)      |
 | MIC (dock button)                              | MIKRO                                                                  |
 | frame (weather, video) / image                 | Frame / Bild                                                           |
-| collapse / landslide (Bhote Koshi)             | Erdrutsch (not «Abbruch», which reads as "cancel")                     |
 | website (radio station)                        | Website (SENDER-WEBSITE; «Standort» is a physical site)                |

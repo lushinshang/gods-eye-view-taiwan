@@ -163,12 +163,18 @@ export const SHARE_VIEW_PANELS = freezeAll([
     pinnable: false,
     collapsed: true,
   },
+  // Retired: the Scene Director panel (and its voice control surface) was
+  // removed from the app. Codes are append-only (see docs/SHARE-LINK-FORMAT.md
+  // rule 4: "snow (6) is retired" is the same pattern for a style) — the
+  // number and token stay reserved forever so no future panel reuses them;
+  // decode treats this slot exactly like an unrecognized panel.
   {
     number: 7,
     id: 'scene-panel',
     token: 's',
     pinnable: false,
     collapsed: true,
+    retired: true,
   },
   {
     number: 8,
@@ -186,8 +192,11 @@ export const SHARE_VIEW_PANELS = freezeAll([
     collapsed: false,
   },
 ]);
-const PANEL_BY_NUMBER = new Map(SHARE_VIEW_PANELS.map((p) => [p.number, p]));
-const PANEL_BY_ID = new Map(SHARE_VIEW_PANELS.map((p) => [p.id, p]));
+// Retired panels (see SHARE_VIEW_PANELS above) are excluded here so decode
+// treats their number/id exactly like an unrecognized panel.
+const LIVE_SHARE_VIEW_PANELS = SHARE_VIEW_PANELS.filter((p) => !p.retired);
+const PANEL_BY_NUMBER = new Map(LIVE_SHARE_VIEW_PANELS.map((p) => [p.number, p]));
+const PANEL_BY_ID = new Map(LIVE_SHARE_VIEW_PANELS.map((p) => [p.id, p]));
 
 /**
  * Shareable visual-preset parameters per style, as in the long form's `sp`
@@ -565,7 +574,7 @@ function normalizePanelState(panelState) {
       byId.set(spec.id, spec);
   }
   const specs = [];
-  for (const panel of SHARE_VIEW_PANELS) {
+  for (const panel of LIVE_SHARE_VIEW_PANELS) {
     const spec = byId.get(panel.id);
     if (!spec) continue;
     specs.push({
@@ -846,7 +855,7 @@ const triState = (value) => (value === null ? 0 : value ? 2 : 1);
 function encodePanels(writer, panelState) {
   const byId = new Map(panelState.specs.map((spec) => [spec.id, spec]));
   const blob = new WireWriter();
-  for (const panel of SHARE_VIEW_PANELS) {
+  for (const panel of LIVE_SHARE_VIEW_PANELS) {
     const spec = byId.get(panel.id);
     const defaultPinned = panel.pinnable ? false : null;
     if (
@@ -1163,7 +1172,7 @@ function decodePanels(reader, unknown) {
       unknown.code('panel', number);
   }
   const specs = [];
-  for (const panel of SHARE_VIEW_PANELS) {
+  for (const panel of LIVE_SHARE_VIEW_PANELS) {
     const entry = entries.get(panel.number);
     if (entry) {
       // 0 is "no opinion"; 3 is a value from a newer format, also ignored.

@@ -206,10 +206,7 @@ function pinnedHarness() {
     getCockpitState: () => ({ active: false }),
     getControlState: () => ({ hud: { visible: 'auto' } }),
   };
-  const sceneDirector = {
-    getPlaybackStatus: () => ({ playing: false, sceneId: 'fixture' }),
-  };
-  return { viewer, dataManager, styleManager, sceneDirector };
+  return { viewer, dataManager, styleManager };
 }
 
 // Captured from main's get_current_view_state before the extraction
@@ -235,7 +232,6 @@ const PRE_EXTRACTION_PAYLOAD = {
   },
   cockpit: { active: false },
   controls: { hud: { visible: 'auto' } },
-  scenePlayback: { playing: false, sceneId: 'fixture' },
   tracked: [
     {
       kind: 'aircraft',

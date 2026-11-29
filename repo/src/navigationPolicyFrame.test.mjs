@@ -118,7 +118,6 @@ test('every noun the callers pass has its own Cockpit refusal', () => {
     'shared view',
     'file',
     'drawing',
-    'scene',
     'route',
     'weather',
     'cyclone',

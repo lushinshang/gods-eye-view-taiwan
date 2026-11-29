@@ -111,7 +111,6 @@ test('the guard leaves a clear view untouched', async () => {
 
 // Handoffs act before the delayed probe, even when the next owner stays low.
 import { NavigationController } from './ui/navigationController.js';
-import { SceneDirector } from './scenes/director.js';
 import { LayerLifecycle } from './data/lifecycle.js';
 
 function handoffFixture(t) {
@@ -138,16 +137,11 @@ function handoffFixture(t) {
   return { viewer, navigation, originalFly };
 }
 
-for (const handoff of ['Director', 'tracking', 'follow', 'keyboard', 'UI',
+for (const handoff of ['tracking', 'follow', 'keyboard', 'UI',
   'flyTo', 'flyToBoundingSphere', 'setView', 'layer-disable', 'layer-destroy', 'app-stop']) {
   test(`arrival guard relinquishes and removes hooks on ${handoff}`, async (t) => {
     const { viewer, navigation, originalFly } = handoffFixture(t);
-    if (handoff === 'Director') {
-      SceneDirector.prototype._claimCameraOwnership.call({
-        viewer, styleManager: { runImmediateNavigation: (noun, fn) =>
-          navigation._runExplicitNavigation(noun, fn) },
-      });
-    } else if (handoff === 'tracking') {
+    if (handoff === 'tracking') {
       viewer.trackedEntityChanged.raiseEvent({ id: 'contact' });
     } else if (handoff === 'follow' || handoff === 'UI') {
       navigation._stampNavigation({ cancelPendingSelection: false });

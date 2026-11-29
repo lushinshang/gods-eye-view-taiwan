@@ -591,7 +591,7 @@ test('actual runner applies exact timeout directly and reports live-unsaved trut
   assert.equal(operation.setMinutes(2).cancelled, true);
 });
 
-test('named voice settings exits Cockpit directly; Preview stays disabled and visual presets stay separate from Scenes', async (t) => {
+test('named voice settings exits Cockpit directly; Preview stays disabled', async (t) => {
   const f = await directActions(t);
   const result = await f.run('set_panel_open', {
     panelId: 'voice-settings',
@@ -611,13 +611,12 @@ test('named voice settings exits Cockpit directly; Preview stays disabled and vi
     'visual styles',
     'visual preset',
     'visual presets',
-    'scenes',
   ])
     await f.run('set_panel_open', { panelId, open: true });
   assert.equal(f.state.exits, 1);
   assert.deepEqual(
     f.state.visual.map(([id]) => id),
-    ['control-panel', 'control-panel', 'control-panel', 'scene-panel'],
+    ['control-panel', 'control-panel', 'control-panel'],
   );
   await assert.rejects(
     () => f.run('set_panel_open', { panelId: 'settings', open: true }),
@@ -625,7 +624,7 @@ test('named voice settings exits Cockpit directly; Preview stays disabled and vi
   );
   assert.equal(
     f.state.visual.length,
-    4,
+    3,
     'an unnamed settings target never guesses a panel',
   );
 });

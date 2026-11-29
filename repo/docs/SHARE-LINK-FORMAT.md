@@ -235,7 +235,7 @@ reserved: a decoder ignores that entry, as for collapsed 0.
 | 4   | `recent-imagery-panel` | `i`             | expanded            |
 | 5   | `street-level-panel`   | `t`             | collapsed           |
 | 6   | `radio-panel`          | `r`             | collapsed           |
-| 7   | `scene-panel`          | `s`             | collapsed           |
+| 7   | `scene-panel`          | `s`             | retired: decodes as unknown |
 | 8   | `global-context-panel` | `g`             | collapsed           |
 | 9   | `pp-toggles`           | `p`             | collapsed           |
 | 10  | `param-slider-panel`   | `m`             | expanded            |

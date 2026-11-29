@@ -1,15 +1,11 @@
 <script setup>
-import { computed } from 'vue';
 import { storeToRefs } from 'pinia';
 import { t } from '../../i18n/index.js';
 import RailPanel from '../rail/RailPanel.vue';
 import { vClassToggle } from '../rail/classToggle.js';
 import { useCockpitStore } from '../stores/cockpit.js';
-import { useBhoteKoshiPanelStore } from '../stores/bhoteKoshiPanel.js';
 import { useContextStore } from '../stores/context.js';
-import { useSceneStore } from '../stores/scenes.js';
 import AwarenessPanel from './panels/AwarenessPanel.vue';
-import BhoteKoshiPanel from './panels/BhoteKoshiPanel.vue';
 import MissionDetail from './panels/MissionDetail.vue';
 import MissionRoster from './panels/MissionRoster.vue';
 import RadioPanel from './panels/RadioPanel.vue';
@@ -19,16 +15,11 @@ import UiButton from '../kit/UiButton.vue';
 // publishes them; until it does, the panel shows its initial markup.
 const { view: ctx } = storeToRefs(useContextStore());
 const { presence: cockpit } = storeToRefs(useCockpitStore());
-// While the Bhote Koshi event is on, its panel is the rail's only content.
-const { panel: bhotePanel } = storeToRefs(useBhoteKoshiPanelStore());
-// The Scene runtime chip SceneControls presents while a scene plays.
-const { panel: scenePanel } = storeToRefs(useSceneStore());
-const sceneRuntime = computed(() => scenePanel.value?.runtime ?? '');
 </script>
 
 <template>
   <!-- Global Context is deliberately independent from the left layer accordion. -->
-  <aside id="right-context-rail" class="ui-scroll" v-class-toggle="{ 'bhote-event-active': !!bhotePanel }">
+  <aside id="right-context-rail" class="ui-scroll">
     <RailPanel id="weather-panel" hidden :title="t('WEATHER')" sideways rail-scroller>
       <template #badge><span id="weather-panel-count" :aria-label="t('Active weather products')">0</span></template>
       <div id="weather-panel-body" class="ui-scroll" data-rail-scroller></div>
@@ -73,8 +64,5 @@ const sceneRuntime = computed(() => scenePanel.value?.runtime ?? '');
         <RadioPanel />
         </div>
     </RailPanel>
-    <BhoteKoshiPanel />
   </aside>
-
-  <div id="scene-runtime" :class="{ active: !!sceneRuntime }">{{ sceneRuntime }}</div>
 </template>

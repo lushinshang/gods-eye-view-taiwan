@@ -1,4 +1,3 @@
-import { SceneDirector } from '../scenes/director.js';
 import { initAnnotations } from '../annotations/index.js';
 import { initDrawTool } from '../annotations/drawTool.js';
 import { initGeoFileImport } from '../ui/geoFileImport.js';
@@ -27,24 +26,12 @@ export function createApplicationTools({
   placeSearch,
   voice = {},
   startChrome,
-  onSceneDirector,
-  sceneDataPacks,
   signal,
   defer,
 }) {
   const { viewer, tileset, mapStackController, operations } = scene;
   const { styleManager, weatherEffects, cockpitCloudEffects } = controls;
   const { dataManager } = data;
-  const sceneDirector = new SceneDirector(viewer, styleManager, dataManager, {
-    dataPacks: sceneDataPacks,
-    isMapStackAvailable: (id) =>
-      mapStackController?.isStackAvailable(id) === true,
-  });
-  dataManager.layers
-    .get('bhote-koshi-2026')
-    ?.module.attachSceneController(sceneDirector);
-  defer(() => sceneDirector.destroy());
-  onSceneDirector?.(sceneDirector);
   const annotations = initAnnotations({
     viewer,
     tileset,
@@ -186,7 +173,6 @@ export function createApplicationTools({
     styleManager,
     tileset,
     dataManager,
-    sceneDirector,
     mapStackController,
     annotations,
     weatherEffects,
@@ -209,7 +195,6 @@ export function createApplicationTools({
     viewer,
     styleManager,
     dataManager,
-    sceneDirector,
     annotations,
   });
   defer(() => {
@@ -227,5 +212,5 @@ export function createApplicationTools({
       signal,
     }),
   );
-  return { sceneDirector, annotations, voiceCommands };
+  return { annotations, voiceCommands };
 }

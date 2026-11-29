@@ -157,8 +157,8 @@ export function createCyclonesLayer({
     owner.setInputAction((click) => {
       const nativeHit = capturedHit;
       capturedHit = null;
-      // Ambient selection yields to draw tools and Director; it never claims
-      // the pointer, camera, or tracking state.
+      // Ambient selection yields to draw tools and other pointer-owning
+      // systems; it never claims the pointer, camera, or tracking state.
       if (
         !enabled ||
         destroyed ||

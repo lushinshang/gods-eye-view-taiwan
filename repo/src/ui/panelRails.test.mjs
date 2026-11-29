@@ -685,7 +685,6 @@ test('narrow-screen rails pin every hosted panel glow inside its panel box', () 
   for (const panel of [
     'data-panel',
     'utilities-panel',
-    'scene-panel',
     'cctv-panel',
   ]) {
     // The glow rule may be shared: `#data-panel .panel-glow, #utilities-panel .panel-glow {`.

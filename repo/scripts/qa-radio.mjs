@@ -1569,263 +1569,6 @@ async function main() {
     check('enabled Radio stays nested in Context and leaves both panels collapsed', !initial.panelExpanded && !initial.contextExpanded && initial.nestedInContext);
     check('full Play is available before a station is selected', !initial.state.selected && initial.fullPlayEnabled && initial.fullPlayLabel === 'Play nearest radio station');
 
-    const multiExpandedPanelLayout = await page.evaluate(async () => {
-      const manager = window.__godsEyeView.styleManager;
-      const ids = ['data-panel', 'scene-panel', 'pp-toggles', 'cctv-panel', 'global-context-panel'];
-      const prior = {
-        panels: Object.fromEntries(ids.map((id) => {
-          const panel = document.getElementById(id);
-          return [id, {
-            className: panel.className,
-            style: panel.getAttribute('style'),
-            ariaHidden: panel.getAttribute('aria-hidden'),
-          }];
-        })),
-        stacks: Object.fromEntries(['left-panel-stack', 'right-context-rail'].map((id) => {
-          const stack = document.getElementById(id);
-          return [id, {
-            className: stack.className,
-            style: stack.getAttribute('style'),
-            dataset: { ...stack.dataset },
-          }];
-        })),
-        preferredLeftPanelId: manager._panelLayout._leftStackPreferredPanelId,
-        preferredRightPanelId: manager._panelLayout._rightStackPreferredPanelId,
-        hudMode: manager.hud.getMode(),
-        hudVariant: manager.hud.getVariant(),
-        focusId: document.activeElement?.id || null,
-        storage: Object.fromEntries(Object.entries(localStorage)),
-      };
-      const setPanelThroughInstalledControl = (id, collapsed) => {
-        const panel = document.getElementById(id);
-        if (panel.classList.contains('collapsed') === collapsed) return;
-        panel.querySelector(`[data-collapse-target="${id}"]`)?.click();
-      };
-      let result;
-      try {
-        manager.hud.setMode('off');
-        setPanelThroughInstalledControl('data-panel', true);
-        setPanelThroughInstalledControl('scene-panel', true);
-        setPanelThroughInstalledControl('data-panel', false);
-        setPanelThroughInstalledControl('scene-panel', false);
-        manager.setPanelCollapsed('global-context-panel', false, { explicit: true });
-        manager.setPanelCollapsed('pp-toggles', false, { explicit: true });
-        await new Promise((resolve) => setTimeout(resolve, 360));
-        manager._syncLeftPanelAdaptiveLayout();
-        manager._syncRightPanelAdaptiveLayout();
-
-        const left = document.getElementById('left-panel-stack');
-        const right = document.getElementById('right-context-rail');
-        const leftRect = left.getBoundingClientRect();
-        const rightRect = right.getBoundingClientRect();
-        const leftExpanded = ['data-panel', 'scene-panel'].map((id) => (
-          document.getElementById(id).getBoundingClientRect()
-        ));
-        const rightExpanded = ['pp-toggles', 'global-context-panel'].map((id) => (
-          document.getElementById(id).getBoundingClientRect()
-        ));
-        result = {
-          independentLeft: ['data-panel', 'scene-panel'].every((id) => (
-            !document.getElementById(id).classList.contains('collapsed')
-          )),
-          independentRight: ['pp-toggles', 'global-context-panel'].every((id) => (
-            !document.getElementById(id).classList.contains('collapsed')
-          )),
-          leftCountsAllExpanded: left.dataset.expandedCount === '2',
-          rightCountsAllExpanded: right.dataset.expandedCount === '2',
-          leftInsideCorridor: leftExpanded.every((rect) => (
-            rect.top >= leftRect.top - 1 && rect.bottom <= leftRect.bottom + 1
-          )),
-          rightInsideCorridor: rightExpanded.every((rect) => (
-            rect.top >= rightRect.top - 1 && rect.bottom <= rightRect.bottom + 1
-          )),
-          internalScrollOwned: getComputedStyle(document.querySelector('#data-panel .data-toggle-list')).overflowY === 'auto'
-            && getComputedStyle(document.querySelector('#scene-panel .scene-panel-inner')).overflowY === 'auto'
-            && getComputedStyle(document.querySelector('#global-context-panel .global-context-panel-inner')).overflowY === 'auto',
-        };
-
-        manager._setHudVariant('tactical');
-        manager.hud.setMode('on');
-        manager._updateHudButtonState();
-        await new Promise((resolve) => setTimeout(resolve, 360));
-        manager._syncLeftPanelAdaptiveLayout();
-        manager._syncRightPanelAdaptiveLayout();
-        const dataPanel = document.getElementById('data-panel');
-        const scenePanel = document.getElementById('scene-panel');
-        const contextPanel = document.getElementById('global-context-panel');
-        result.tacticalAutoCollapse = {
-          latestOpenedPanel: manager._panelLayout._leftStackPreferredPanelId,
-          scenesExpanded: !scenePanel.classList.contains('collapsed'),
-          dataCollapsed: dataPanel.classList.contains('layout-auto-collapsed'),
-          dataHiddenWhileScenesOwnsLane: dataPanel.getBoundingClientRect().height === 0
-            && dataPanel.getAttribute('aria-hidden') === 'true',
-          dataAriaExpanded: dataPanel.querySelector('[data-collapse-target="data-panel"]')?.getAttribute('aria-expanded'),
-          displayExpanded: !document.getElementById('pp-toggles').classList.contains('collapsed'),
-          contextCollapsed: contextPanel.classList.contains('layout-auto-collapsed'),
-          contextHiddenWhileDisplayOwnsLane: contextPanel.getBoundingClientRect().height === 0
-            && contextPanel.getAttribute('aria-hidden') === 'true',
-          contextAriaExpanded: contextPanel.querySelector('[data-collapse-target="global-context-panel"]')?.getAttribute('aria-expanded'),
-        };
-
-        manager.setPanelCollapsed('scene-panel', true);
-        manager.setPanelCollapsed('pp-toggles', true);
-        await new Promise((resolve) => setTimeout(resolve, 360));
-        manager._syncLeftPanelAdaptiveLayout();
-        manager._syncRightPanelAdaptiveLayout();
-        result.tacticalAutoRestore = {
-          dataExpanded: !dataPanel.classList.contains('collapsed'),
-          dataAutoMarkerCleared: !dataPanel.classList.contains('layout-auto-collapsed'),
-          dataAriaExpanded: dataPanel.querySelector('[data-collapse-target="data-panel"]')?.getAttribute('aria-expanded'),
-          contextExpanded: !contextPanel.classList.contains('collapsed'),
-          contextAutoMarkerCleared: !contextPanel.classList.contains('layout-auto-collapsed'),
-          contextAriaExpanded: contextPanel.querySelector('[data-collapse-target="global-context-panel"]')?.getAttribute('aria-expanded'),
-        };
-
-        manager.setPanelCollapsed('global-context-panel', true);
-        manager.setPanelCollapsed('cctv-panel', true);
-        manager.setPanelCollapsed('pp-toggles', false);
-        await new Promise((resolve) => setTimeout(resolve, 240));
-        manager._syncRightPanelAdaptiveLayout();
-        const displayPanel = document.getElementById('pp-toggles');
-        const cctvPanel = document.getElementById('cctv-panel');
-        result.tacticalDisplayExclusive = {
-          railExclusive: right.classList.contains('layout-exclusive'),
-          displayExpanded: !displayPanel.classList.contains('collapsed'),
-          cctvHidden: cctvPanel.getBoundingClientRect().height === 0
-            && cctvPanel.getAttribute('aria-hidden') === 'true',
-          contextHidden: contextPanel.getBoundingClientRect().height === 0
-            && contextPanel.getAttribute('aria-hidden') === 'true',
-        };
-      } finally {
-        manager._setHudVariant(prior.hudVariant);
-        manager.hud.setMode(prior.hudMode);
-        manager._updateHudButtonState();
-        await new Promise((resolve) => setTimeout(resolve, 320));
-        if (manager._panelLayout._leftStackLayoutFrame !== null) {
-          cancelAnimationFrame(manager._panelLayout._leftStackLayoutFrame);
-          manager._panelLayout._leftStackLayoutFrame = null;
-        }
-        if (manager._panelLayout._rightStackLayoutFrame !== null) {
-          cancelAnimationFrame(manager._panelLayout._rightStackLayoutFrame);
-          manager._panelLayout._rightStackLayoutFrame = null;
-        }
-        for (const [id, state] of Object.entries(prior.panels)) {
-          const panel = document.getElementById(id);
-          panel.className = state.className;
-          if (state.style === null) panel.removeAttribute('style');
-          else panel.setAttribute('style', state.style);
-          if (state.ariaHidden === null) panel.removeAttribute('aria-hidden');
-          else panel.setAttribute('aria-hidden', state.ariaHidden);
-          // The restored classes are the panel's state again.
-          const has = (name) => panel.classList.contains(name);
-          manager._presentPanel(panel, {
-            collapsed: has('collapsed'),
-            pinned: has('dock-pinned'),
-            pinnedTop: has('dock-pinned-top'),
-            auto: has('layout-auto-collapsed') ? 'layout' : has('accordion-collapsed') ? 'accordion' : null,
-          });
-        }
-        for (const [id, state] of Object.entries(prior.stacks)) {
-          const stack = document.getElementById(id);
-          stack.className = state.className;
-          if (state.style === null) stack.removeAttribute('style');
-          else stack.setAttribute('style', state.style);
-          for (const key of Object.keys(stack.dataset)) delete stack.dataset[key];
-          Object.assign(stack.dataset, state.dataset);
-        }
-        manager._panelLayout._leftStackPreferredPanelId = prior.preferredLeftPanelId;
-        manager._panelLayout._rightStackPreferredPanelId = prior.preferredRightPanelId;
-        localStorage.clear();
-        for (const [key, value] of Object.entries(prior.storage)) localStorage.setItem(key, value);
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        if (manager._panelLayout._leftStackLayoutFrame !== null) {
-          cancelAnimationFrame(manager._panelLayout._leftStackLayoutFrame);
-          manager._panelLayout._leftStackLayoutFrame = null;
-        }
-        if (manager._panelLayout._rightStackLayoutFrame !== null) {
-          cancelAnimationFrame(manager._panelLayout._rightStackLayoutFrame);
-          manager._panelLayout._rightStackLayoutFrame = null;
-        }
-        // Disclosure restoration can wake the installed layout observers. Let
-        // those observers settle, then restore the captured stack presentation
-        // once more so this synthetic scenario cannot leak derived lane state
-        // into the Radio interactions that follow.
-        for (const [id, state] of Object.entries(prior.stacks)) {
-          const stack = document.getElementById(id);
-          stack.className = state.className;
-          if (state.style === null) stack.removeAttribute('style');
-          else stack.setAttribute('style', state.style);
-          for (const key of Object.keys(stack.dataset)) delete stack.dataset[key];
-          Object.assign(stack.dataset, state.dataset);
-        }
-        prior.focusId && document.getElementById(prior.focusId)?.focus({ preventScroll: true });
-        const panelsRestored = Object.entries(prior.panels).every(([id, state]) => {
-          const panel = document.getElementById(id);
-          return panel.className === state.className
-            && panel.getAttribute('style') === state.style
-            && panel.getAttribute('aria-hidden') === state.ariaHidden;
-        });
-        const stacksRestored = Object.entries(prior.stacks).every(([id, state]) => {
-          const stack = document.getElementById(id);
-          return stack.className === state.className
-            && stack.getAttribute('style') === state.style
-            && JSON.stringify({ ...stack.dataset }) === JSON.stringify(state.dataset);
-        });
-        result.restoreDetails = {
-          panelsRestored,
-          stacksRestored,
-          preferredPanelRestored: manager._panelLayout._leftStackPreferredPanelId === prior.preferredLeftPanelId,
-          preferredRightPanelRestored: manager._panelLayout._rightStackPreferredPanelId === prior.preferredRightPanelId,
-          hudModeRestored: manager.hud.getMode() === prior.hudMode,
-          hudVariantRestored: manager.hud.getVariant() === prior.hudVariant,
-          storageRestored: JSON.stringify(Object.fromEntries(Object.entries(localStorage))) === JSON.stringify(prior.storage),
-          focusRestored: !prior.focusId || document.activeElement?.id === prior.focusId,
-        };
-        result.restoredExactly = Object.values(result.restoreDetails).every(Boolean);
-      }
-
-      return result;
-    });
-    check(
-      'HUD-off desktop lanes keep Data plus Scenes and Display plus Context expanded inside the viewport corridor',
-      multiExpandedPanelLayout.independentLeft
-        && multiExpandedPanelLayout.independentRight
-        && multiExpandedPanelLayout.leftCountsAllExpanded
-        && multiExpandedPanelLayout.rightCountsAllExpanded
-        && multiExpandedPanelLayout.leftInsideCorridor
-        && multiExpandedPanelLayout.rightInsideCorridor
-        && multiExpandedPanelLayout.internalScrollOwned
-        && multiExpandedPanelLayout.restoredExactly,
-      JSON.stringify(multiExpandedPanelLayout),
-    );
-    check(
-      'HUD-off to Tactical preserves the latest-opened Scenes panel and hides its collapsed Data competitor',
-      multiExpandedPanelLayout.tacticalAutoCollapse.latestOpenedPanel === 'scene-panel'
-        && multiExpandedPanelLayout.tacticalAutoCollapse.scenesExpanded
-        && multiExpandedPanelLayout.tacticalAutoCollapse.dataCollapsed
-        && multiExpandedPanelLayout.tacticalAutoCollapse.dataHiddenWhileScenesOwnsLane
-        && multiExpandedPanelLayout.tacticalAutoCollapse.dataAriaExpanded === 'false'
-        && multiExpandedPanelLayout.tacticalAutoCollapse.displayExpanded
-        && multiExpandedPanelLayout.tacticalAutoCollapse.contextCollapsed
-        && multiExpandedPanelLayout.tacticalAutoCollapse.contextHiddenWhileDisplayOwnsLane
-        && multiExpandedPanelLayout.tacticalAutoCollapse.contextAriaExpanded === 'false',
-      JSON.stringify(multiExpandedPanelLayout.tacticalAutoCollapse),
-    );
-    check(
-      'closing Tactical lane owners restores eligible temporary siblings without changing disclosure truth',
-      multiExpandedPanelLayout.tacticalAutoRestore.dataExpanded
-        && multiExpandedPanelLayout.tacticalAutoRestore.dataAutoMarkerCleared
-        && multiExpandedPanelLayout.tacticalAutoRestore.dataAriaExpanded === 'true'
-        && multiExpandedPanelLayout.tacticalAutoRestore.contextExpanded
-        && multiExpandedPanelLayout.tacticalAutoRestore.contextAutoMarkerCleared
-        && multiExpandedPanelLayout.tacticalAutoRestore.contextAriaExpanded === 'true',
-      JSON.stringify(multiExpandedPanelLayout.tacticalAutoRestore),
-    );
-    check(
-      'Tactical Display hides ordinary collapsed CCTV and Context launchers',
-      Object.values(multiExpandedPanelLayout.tacticalDisplayExclusive).every(Boolean),
-      JSON.stringify(multiExpandedPanelLayout.tacticalDisplayExclusive),
-    );
     const parameterizedDisplayScroll = await page.evaluate(async () => {
       const manager = window.__godsEyeView.styleManager;
       const display = document.getElementById('pp-toggles');
@@ -1912,7 +1655,6 @@ async function main() {
       const detectionToggle = document.getElementById('detection-toggle');
       const models3dToggle = document.getElementById('models3d-toggle');
       const models3dAll = document.getElementById('models3d-mode-all');
-      const scene = document.getElementById('scene-panel');
       const dataPanel = document.getElementById('data-panel');
       const manager = window.__godsEyeView.styleManager;
       // This block validates portaled DOM controls, while qa-cockpit-utility
@@ -2182,7 +1924,6 @@ async function main() {
       const detailsExcluded = !document.querySelector(
         '#cockpit-radio-panel #radio-filter, #cockpit-radio-panel #radio-tuner',
       );
-      const scenesHidden = getComputedStyle(scene).display === 'none';
       radio.click();
 
       manager.setPanelCollapsed('data-panel', true);
@@ -2220,7 +1961,6 @@ async function main() {
         mutuallyExclusive,
         radioNavigationAvailable,
         detailsExcluded,
-        scenesHidden,
         mapProviderUtilityStable,
         hudInteractionsExact: layoutSteps.map((step) => step.hud).join('>')
           === 'TACTICAL>MINIMAL>OFF>MINIMAL>TACTICAL',
@@ -2340,7 +2080,6 @@ async function main() {
         && cockpitCompactControls.mutuallyExclusive
         && cockpitCompactControls.radioNavigationAvailable
         && cockpitCompactControls.detailsExcluded
-        && cockpitCompactControls.scenesHidden
         && cockpitCompactControls.mapProviderUtilityStable
         && cockpitCompactControls.hudInteractionsExact
         && cockpitCompactControls.leftLaneClearAcrossHudCycle

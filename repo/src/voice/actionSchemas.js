@@ -177,7 +177,6 @@ const schemas = [
             'control-panel',
             'cctv-panel',
             'radio-panel',
-            'scene-panel',
             'utilities-panel',
             'pp-toggles',
             'global-context-panel',
@@ -398,23 +397,6 @@ const schemas = [
           },
         },
       },
-    },
-  },
-  {
-    name: 'control_scene',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        action: {
-          type: 'string',
-          enum: ['list', 'play', 'stop', 'next', 'status'],
-        },
-        sceneId: {
-          type: 'string',
-        },
-      },
-      required: ['action'],
     },
   },
   {

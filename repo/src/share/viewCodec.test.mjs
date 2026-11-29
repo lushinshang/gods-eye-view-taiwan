@@ -570,14 +570,22 @@ test('the field registry is well formed and permanent', () => {
       [4, 'satellite'],
     ],
   );
+  // Numbers stay a permanent, gap-free ledger: a retired panel (one whose
+  // voice/share control surface was removed) keeps its slot as an explicit
+  // tombstone — index must still line up with number — rather than leaving
+  // an unmarked, reusable gap.
   assert.deepEqual(
-    SHARE_VIEW_PANELS.map((p) => [p.number, p.id]),
-    SHARE_VIEW_PANELS.map((p, i) => [i, p.id]),
+    SHARE_VIEW_PANELS.map((p) => [p.number, p.id, Boolean(p.retired)]),
+    SHARE_VIEW_PANELS.map((p, i) => [i, p.id, Boolean(p.retired)]),
+  );
+  assert.deepEqual(
+    SHARE_VIEW_PANELS.filter((p) => p.retired).map((p) => p.number),
+    [7],
   );
 });
 
 test('the panel table agrees with the long form’s panel tokens', () => {
-  for (const panel of SHARE_VIEW_PANELS) {
+  for (const panel of SHARE_VIEW_PANELS.filter((p) => !p.retired)) {
     const decoded = decodePanelStateParams(
       new URLSearchParams(`v=2&ui=${panel.token}.c.1_${panel.token}.p.1`),
     );
@@ -585,6 +593,33 @@ test('the panel table agrees with the long form’s panel tokens', () => {
       { id: panel.id, collapsed: true, pinned: panel.pinnable ? true : null },
     ]);
   }
+});
+
+test('a retired panel slot decodes like an unknown panel, in both forms', () => {
+  const retired = SHARE_VIEW_PANELS.find((p) => p.retired);
+  // Compact form: a wire entry naming the retired panel number is tolerated,
+  // reported as unknown, and contributes no spec.
+  const writer = new WireWriter();
+  writer.bytes.push(1);
+  writer.bytesField(
+    12,
+    new WireWriter().varint(retired.number * 16 + 2 * 4).finish(),
+  );
+  const result = decodeOk(hashOf(writer.finish()));
+  assert.deepEqual(result.unknownFields, [
+    { scope: 'panel', code: retired.number },
+  ]);
+  assert.equal(
+    result.state.panelState.specs.some((spec) => spec.id === retired.id),
+    false,
+  );
+  // Long form: the retired token is not a recognized panel token either.
+  assert.equal(
+    decodePanelStateParams(
+      new URLSearchParams(`v=2&ui=${retired.token}.c.1`),
+    ),
+    null,
+  );
 });
 
 test('the style parameter table agrees with the long form’s `sp` codec', () => {

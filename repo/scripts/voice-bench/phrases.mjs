@@ -384,7 +384,7 @@ export const COVERAGE_PROBE = Object.freeze([
   },
   {
     id: 'weather-replay',
-    v2: { supported: false, hallucinated: [call('control_scene')] },
+    v2: { supported: false },
     utterance: 'Replay the last hour of weather radar',
     scene: 'globe',
     expect: 'weather clock replay (no time tool today) — honest refusal',

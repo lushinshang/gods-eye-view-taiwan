@@ -50,8 +50,15 @@ const SHARE_CREATED_AT_PARAM = 'at';
 // The panel and visual-preset parameter tables are the share format's own
 // (src/share/viewCodec.js); the long form spells their entries by token.
 const SHARE_PANEL_STATE_REGISTRY = SHARE_VIEW_PANELS;
+// Retired panels (see SHARE_VIEW_PANELS in viewCodec.js) keep their number
+// and token reserved forever but are excluded here, so an old long-form link
+// naming a retired panel's token is ignored like any unrecognized token.
 const SHARE_PANEL_STATE_BY_TOKEN = Object.freeze(
-  new Map(SHARE_PANEL_STATE_REGISTRY.map((entry) => [entry.token, entry])),
+  new Map(
+    SHARE_PANEL_STATE_REGISTRY.filter((entry) => !entry.retired).map(
+      (entry) => [entry.token, entry],
+    ),
+  ),
 );
 
 const URL_TO_STYLE = Object.fromEntries(
@@ -513,6 +520,7 @@ export class ShareLinkManager {
     }
     const assignments = [];
     for (const spec of SHARE_PANEL_STATE_REGISTRY) {
+      if (spec.retired) continue;
       const state = panelState.specs.find((entry) => entry.id === spec.id);
       if (!state || typeof state.collapsed !== 'boolean') continue;
       assignments.push(`${spec.token}.c.${state.collapsed ? '1' : '0'}`);

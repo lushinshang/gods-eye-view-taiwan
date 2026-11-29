@@ -7,7 +7,6 @@ import { readLayerSource } from './testSupport/readLayerSource.mjs';
 import { PanelLayoutController } from './ui/panelLayoutController.js';
 import { readShellElements } from './ui/shellElements.js';
 import { readStylesheet } from './testSupport/readStylesheet.mjs';
-import { SceneControls } from './ui/sceneControls.js';
 import { isRenderedOnScreen } from './ui/cockpitPresentation.js';
 import { onKeyDown as cockpitKeyDown } from './ui/cockpitInput.js';
 import {
@@ -57,10 +56,6 @@ const html = await renderApplicationHtml(
 );
 const ui = readShellSource();
 const css = readStylesheet(path.join(ROOT, 'style.css'));
-const sceneDirector = fs.readFileSync(
-  path.join(ROOT, 'src', 'scenes', 'director.js'),
-  'utf8',
-);
 const manager = fs.readFileSync(
   path.join(ROOT, 'src', 'data', 'lifecycle.js'),
   'utf8',
@@ -353,10 +348,6 @@ test('Cockpit owns a focused shared Display portal and compact Radio controls', 
     /body\.cockpit-mode #right-context-rail\s*\{\s*display:\s*none\s*!important;/,
   );
   assert.match(
-    css,
-    /body\.cockpit-mode #left-panel-stack > #scene-panel\s*\{\s*display:\s*none\s*!important;/,
-  );
-  assert.match(
     html,
     /id="cockpit-display-toggle-btn"[^>]*aria-controls="cockpit-display-panel"/,
   );
@@ -400,18 +391,6 @@ test('Cockpit owns a focused shared Display portal and compact Radio controls', 
   assert.match(
     css,
     /body\.scene-playback-mode\s*:is\([\s\S]*?#clear-selected-layers,[\s\S]*?#tilt-map-view,[\s\S]*?#north-up-view,[\s\S]*?#reset-globe-view[\s\S]*?\)\s*\{\s*display:\s*none !important;/,
-  );
-  assert.match(
-    sceneDirector,
-    /this\._running = true;\s*this\._previewRun = preview;\s*if \(preview\) this\._setPlaybackActive\(true\);/,
-  );
-  assert.match(
-    sceneDirector,
-    /styleManager\.setRecordingMode\(false\);\s*this\._setPlaybackActive\(false\);/,
-  );
-  assert.match(
-    SceneControls.prototype.setPlaybackActive.toString(),
-    /document\.body\.classList\.toggle\('scene-playback-mode', active\)/,
   );
   assert.equal(
     (html.match(/id="hud-toggle"/g) || []).length,
@@ -684,7 +663,6 @@ test('fresh Cockpit entry temporarily collapses map panels and exit restores the
     'data-panel',
     'cctv-panel',
     'utilities-panel',
-    'scene-panel',
     'pp-toggles',
     'global-context-panel',
     'radio-panel',

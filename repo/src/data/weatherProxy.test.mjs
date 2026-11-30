@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events';
 import {
   weatherProxy,
   parseWeatherCapabilities,
+  parseWeatherCwaMetadata,
   weatherImageBbox,
   weatherTileBounds,
 } from '../../server/providers/weather.js';
@@ -1158,4 +1159,148 @@ test('large tile validation checks requested dimensions and bounded compressed b
         : image(png(1024, 1024, 2 * 1024 * 1024)),
   });
   assert.equal((await request(`${tile()}&size=1024`)).statusCode, 200);
+});
+
+// CWA fileapi dataset JSON fixture ({cwaopendata:{dataset:{...}}} shape for
+// O-A0058-006) and the fixed S3 redirect target parseWeatherCwaMetadata trusts.
+const CWA_S3_PREFIX =
+  'https://cwaopendata.s3.ap-northeast-1.amazonaws.com/Observation/';
+const CWA_DATASET_ID = 'O-A0058-006';
+function cwaJson({
+  longitudeRange = '118.0-124.0',
+  latitudeRange = '20.5-26.5',
+  productUrl = `${CWA_S3_PREFIX}${CWA_DATASET_ID}.png`,
+  dateTime = '2026-09-16T10:08:00+08:00',
+  includeProductUrl = true,
+} = {}) {
+  return JSON.stringify({
+    cwaopendata: {
+      dataset: {
+        datasetInfo: {
+          parameterSet: {
+            LongitudeRange: longitudeRange,
+            LatitudeRange: latitudeRange,
+            ImageDimension: '3600x3600',
+          },
+        },
+        resource: {
+          resourceDesc: '雷達整合回波圖-臺灣(鄰近地區)_透明底圖',
+          mimeType: 'image/png',
+          ...(includeProductUrl ? { ProductURL: productUrl } : {}),
+        },
+        DateTime: dateTime,
+      },
+    },
+  });
+}
+
+test('CWA metadata parses Taiwan radar bounds and observation time from the fileapi JSON shape', () => {
+  const parsed = parseWeatherCwaMetadata(cwaJson(), NOW);
+  assert.deepEqual(parsed.bounds, { west: 118, east: 124, south: 20.5, north: 26.5 });
+  assert.deepEqual(parsed.times, ['2026-09-16T02:08:00.000Z']);
+  assert.deepEqual(parsed.allowedTimes, ['2026-09-16T02:08:00.000Z']);
+  assert.equal(parsed.productUrl, `${CWA_S3_PREFIX}${CWA_DATASET_ID}.png`);
+});
+
+test('CWA metadata fails closed on any missing, malformed or untrustworthy field', () => {
+  const future = new Date(NOW + 10 * 60_000).toISOString();
+  const tooOld = new Date(NOW - 61 * 60_000).toISOString();
+  for (const json of [
+    cwaJson({ includeProductUrl: false }),
+    cwaJson({
+      productUrl:
+        'https://evil.example.com/Observation/O-A0058-006.png',
+    }),
+    cwaJson({ longitudeRange: '118.0,124.0' }),
+    cwaJson({ longitudeRange: '124.0-118.0' }),
+    cwaJson({ dateTime: future }),
+    cwaJson({ dateTime: tooOld }),
+    '{not valid json',
+  ])
+    assert.throws(() => parseWeatherCwaMetadata(json, NOW));
+});
+
+test('CWA metadata with a known dataset id rejects a sibling object, trailing slash or query string', () => {
+  // The bucket-prefix-only check (no datasetId) would accept all of these;
+  // passing datasetId must narrow it to the exact expected object
+  // (codex read-only review, 2026-11-30).
+  for (const productUrl of [
+    `${CWA_S3_PREFIX}O-A0058-003.png`,
+    `${CWA_S3_PREFIX}${CWA_DATASET_ID}.png/`,
+    `${CWA_S3_PREFIX}${CWA_DATASET_ID}.png?x=https://evil.example`,
+  ]) {
+    assert.doesNotThrow(() =>
+      parseWeatherCwaMetadata(cwaJson({ productUrl }), NOW),
+    );
+    assert.throws(() =>
+      parseWeatherCwaMetadata(cwaJson({ productUrl }), NOW, CWA_DATASET_ID),
+    );
+  }
+  assert.doesNotThrow(() =>
+    parseWeatherCwaMetadata(cwaJson(), NOW, CWA_DATASET_ID),
+  );
+});
+
+test('radar-taiwan manifest and whole image round-trip through the two-hop CWA fileapi fetch', async () => {
+  const previousKey = process.env.CWA_API_KEY;
+  process.env.CWA_API_KEY = 'test-key';
+  try {
+    const calls = [];
+    const { request } = install({
+      now: () => NOW,
+      fetchImpl: async (url, options) => {
+        calls.push({ url: String(url), options });
+        const href = String(url);
+        if (href.startsWith('https://opendata.cwa.gov.tw/fileapi/'))
+          return new Response(null, {
+            status: 302,
+            headers: { Location: `${CWA_S3_PREFIX}${CWA_DATASET_ID}.json` },
+          });
+        if (href === `${CWA_S3_PREFIX}${CWA_DATASET_ID}.json`)
+          return new Response(cwaJson(), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        return new Response(png(3600, 3600), {
+          headers: { 'Content-Type': 'binary/octet-stream' },
+        });
+      },
+    });
+    const manifest = body(await request('/manifest?product=radar-taiwan'));
+    assert.equal(manifest.product, 'radar-taiwan');
+    assert.deepEqual(manifest.bounds, {
+      west: 118,
+      east: 124,
+      south: 20.5,
+      north: 26.5,
+    });
+    assert.equal(manifest.observedAt, '2026-09-16T02:08:00.000Z');
+    assert.equal(manifest.tileTemplate, null);
+    assert.equal(
+      manifest.imageUrl,
+      `/api/weather${wholeImage(manifest.observedAt, 'radar-taiwan')}`,
+    );
+    const response = await request(
+      manifest.imageUrl.replace('/api/weather', ''),
+    );
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers['Content-Type'], 'image/png');
+    assert.ok(
+      calls.some((call) =>
+        call.url.startsWith('https://opendata.cwa.gov.tw/fileapi/'),
+      ),
+    );
+    assert.ok(
+      calls.some(
+        (call) => call.url === `${CWA_S3_PREFIX}${CWA_DATASET_ID}.json`,
+      ),
+    );
+    assert.ok(
+      calls.some(
+        (call) => call.url === `${CWA_S3_PREFIX}${CWA_DATASET_ID}.png`,
+      ),
+    );
+  } finally {
+    if (previousKey === undefined) delete process.env.CWA_API_KEY;
+    else process.env.CWA_API_KEY = previousKey;
+  }
 });

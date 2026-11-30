@@ -9,6 +9,7 @@ const WEATHER_PRODUCTS = Object.freeze([
   'clouds',
   'clouds-regional',
   'lightning',
+  'radar-taiwan',
 ]);
 
 /** Only bounded, explicit observations may become imagery requests. */
@@ -54,6 +55,8 @@ export const WEATHER_IMAGE_SIZES = Object.freeze({
   'clouds-regional': Object.freeze({ width: 4096, height: 2048 }),
   clouds: Object.freeze({ width: 2048, height: 1024 }),
   lightning: Object.freeze({ width: 4096, height: 2048 }),
+  // CWA's fixed-extent image: one native size, not a 2:1 downscale family.
+  'radar-taiwan': Object.freeze({ width: 3600, height: 3600 }),
 });
 /** Largest detail-window image for every product; also the proxy default. */
 export const WEATHER_DETAIL_SIZE = Object.freeze({ width: 4096, height: 2048 });
@@ -83,11 +86,11 @@ export function weatherImageUrl(
     bbox === null ? WEATHER_IMAGE_SIZES[product] : WEATHER_DETAIL_SIZE;
   let size = '';
   if (width !== undefined || height !== undefined) {
-    if (
-      ![1024, 2048, 4096].includes(width) ||
-      height !== width / 2 ||
-      width > largest.width
-    )
+    // Either a 2:1 downscale of the standard family, or the product's own
+    // native size exactly (CWA's radar-taiwan has no downscaled sizes).
+    const standard = [1024, 2048, 4096].includes(width) && height === width / 2;
+    const native = width === largest.width && height === largest.height;
+    if ((!standard && !native) || width > largest.width)
       throw new Error('Invalid weather image size');
     // The largest size is the proxy default: one frame has one URL.
     if (width !== largest.width) size = `&size=${width}x${height}`;

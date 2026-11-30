@@ -98,6 +98,14 @@ export const KEY_SETUP_KEYS = Object.freeze([
     tier: 'free',
   }),
   Object.freeze({
+    id: 'cwa',
+    title: 'CWA', // i18n-ignore: provider product name
+    unlocks: msg('Taiwan radar (keyless runs without it)'),
+    getUrl: 'https://opendata.cwa.gov.tw/index',
+    envVars: Object.freeze(['CWA_API_KEY']),
+    tier: 'free',
+  }),
+  Object.freeze({
     id: 'cesium-ion',
     title: 'CESIUM ION', // i18n-ignore: provider product name
     unlocks: msg('Bing imagery map stacks + world terrain'),

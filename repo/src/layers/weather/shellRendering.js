@@ -9,6 +9,9 @@ export const WEATHER_SHELL_HEIGHTS = Object.freeze({
   clouds: 5_500,
   'clouds-regional': 5_800,
   radar: 6_200,
+  // Same tier as radar: the two are mutually exclusive product choices of
+  // one layer and are never shown at once.
+  'radar-taiwan': 6_200,
   lightning: 6_600,
 });
 // Decoded canvases per renderer, full-extent and detail images alike: the shown
@@ -414,7 +417,9 @@ export function createWeatherShell({
   const infrared = product === 'clouds' || product === 'clouds-regional';
   // Global infrared contrast depends on the requested extent, so a window would
   // not match the image around it; the globe host also shows one mosaic.
-  const detailed = product !== 'clouds';
+  // CWA's radar-taiwan has no bbox concept at all (server rejects it for cwa
+  // products), so it never requests a detail window either.
+  const detailed = product !== 'clouds' && product !== 'radar-taiwan';
   let surface = null;
   let current = null;
   let incoming = null;

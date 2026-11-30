@@ -438,8 +438,9 @@ export function createWeatherLayer({
         rendering?.setAlpha(opacity === 'light' ? 0.4 : satellite ? 0.7 : 0.8);
       }
       if (
-        satellite &&
-        ['clouds', 'clouds-regional'].includes(params.product) &&
+        ((satellite &&
+          ['clouds', 'clouds-regional'].includes(params.product)) ||
+          (radar && ['radar', 'radar-taiwan'].includes(params.product))) &&
         params.product !== product
       ) {
         product = params.product;
@@ -523,7 +524,7 @@ export function createWeatherLayer({
     },
     getParams() {
       return radar
-        ? { opacity }
+        ? { product, opacity }
         : satellite
           ? { product, opacity, infrared }
           : { product, opacity };
@@ -533,6 +534,7 @@ export function createWeatherLayer({
       const followLatest = isLatest();
       // Source-described text is data: shown as is, never translated.
       const display = weatherDisplay(manifest);
+      const radarTaiwan = radar && product === 'radar-taiwan';
       const missing =
         noFrame &&
         shared?.mode === 'history' &&
@@ -644,13 +646,15 @@ export function createWeatherLayer({
             .join(' · ');
       const coverageLine =
         display.coverage ??
-        (radar
-          ? t('Contiguous US · gaps ≠ no rain')
-          : lightning
-            ? t('Americas + Pacific · not individual strikes')
-            : product === 'clouds'
-              ? t('60°S–60°N · typically 2–3 h delayed')
-              : t('North America · infrared imagery'));
+        (radarTaiwan
+          ? t('Taiwan & the Strait · gaps ≠ no rain')
+          : radar
+            ? t('Contiguous US · gaps ≠ no rain')
+            : lightning
+              ? t('Americas + Pacific · not individual strikes')
+              : product === 'clouds'
+                ? t('60°S–60°N · typically 2–3 h delayed')
+                : t('North America · infrared imagery'));
       const infoCoverage = lightning
         ? `${coverageLine}\n${
             display.units === undefined
@@ -658,8 +662,11 @@ export function createWeatherLayer({
               : t('Color: {units}', { units: display.units })
           }`
         : coverageLine;
+      // CWA's dBZ scale differs from NOAA's STOPS; show the official color key
+      // (a link, below) instead of a swatch legend built from the wrong numbers.
       const stops =
-        display.legend ?? (radar ? STOPS : lightning ? LIGHTNING_STOPS : []);
+        display.legend ??
+        (radarTaiwan ? [] : radar ? STOPS : lightning ? LIGHTNING_STOPS : []);
       const infoMotion = motion?.matches
         ? clock
           ? t('Reduced motion · history playback unavailable')
@@ -668,20 +675,24 @@ export function createWeatherLayer({
       const controls = {
         readout: true,
         summary: {
-          label: radar
-            ? t('Rain radar · US')
-            : lightning
-              ? t('Lightning density · 15 min')
-              : t('Satellite clouds'),
+          label: radarTaiwan
+            ? t('Rain radar · Taiwan')
+            : radar
+              ? t('Rain radar · US')
+              : lightning
+                ? t('Lightning density · 15 min')
+                : t('Satellite clouds'),
           coverage:
             display.coverage ??
-            (radar
-              ? 'CONUS'
-              : lightning
-                ? t('Americas + Pacific')
-                : product === 'clouds'
-                  ? t('Global · 60°S–60°N')
-                  : t('North America')),
+            (radarTaiwan
+              ? t('Taiwan & Strait')
+              : radar
+                ? 'CONUS'
+                : lightning
+                  ? t('Americas + Pacific')
+                  : product === 'clouds'
+                    ? t('Global · 60°S–60°N')
+                    : t('North America')),
           shownTime: time,
           maxGapMinutes: maxGap() / 60_000,
           detail,
@@ -703,6 +714,20 @@ export function createWeatherLayer({
             (radar ? 'dBZ' : lightning ? t('strikes/km²/min ×10³') : ''),
           // Source units are data: the panel shows them untranslated.
           ...(display.units !== undefined ? { unitsVerbatim: true } : {}),
+          // CWA's dBZ scale is not NOAA's STOPS; say so instead of showing it.
+          ...(radarTaiwan
+            ? {
+                lines: [
+                  {
+                    id: 'cwa-legend-note',
+                    text: t(
+                      'CWA radar echo colors are not the NOAA scale shown elsewhere; see the official color key.',
+                    ),
+                    muted: true,
+                  },
+                ],
+              }
+            : {}),
         },
         chips: [
           ...(satellite
@@ -718,6 +743,25 @@ export function createWeatherLayer({
                   value === 'clouds'
                     ? t('Hourly global mosaic; usually 2–3 hours delayed')
                     : t('GOES regional clouds; approximately 5-minute updates'),
+              }))
+            : []),
+          ...(radar
+            ? [
+                ['radar', t('US')],
+                ['radar-taiwan', t('Taiwan')],
+              ].map(([value, label]) => ({
+                id: value,
+                label,
+                active: product === value,
+                params: { product: value },
+                title:
+                  value === 'radar'
+                    ? t(
+                        'NOAA CONUS radar mosaic; approximately 4-minute updates',
+                      )
+                    : t(
+                        'CWA Taiwan composite radar; approximately 10-minute updates',
+                      ),
               }))
             : []),
           ...(satellite
@@ -754,11 +798,13 @@ export function createWeatherLayer({
             label:
               display.coverage !== undefined || display.extent !== undefined
                 ? t('View coverage')
-                : radar
-                  ? t('View US radar')
-                  : lightning
-                    ? t('View Americas & Pacific')
-                    : t('View coverage'),
+                : radarTaiwan
+                  ? t('View Taiwan radar')
+                  : radar
+                    ? t('View US radar')
+                    : lightning
+                      ? t('View Americas & Pacific')
+                      : t('View coverage'),
             disabled: !manifest || !runNavigation,
             params: { focus: true },
           },
@@ -785,15 +831,28 @@ export function createWeatherLayer({
             ? t(
                 'NOAA/NWS 15-minute lightning density derived from Vaisala NLDN/GLD360. Coverage 110°E across the Pacific/Americas to 0°, 25°S–80°N. Not a live strike count, global coverage or a safety warning.',
               )
-            : radar
+            : radarTaiwan
               ? t(
-                  'NOAA MRMS radar echoes indicate precipitation patterns, not rain rate, a storm warning or a future forecast. Native source approximately 1 km; display is limited to level 6. Frames use exact advertised observation times.',
+                  'CWA composite radar echoes over Taiwan and nearby waters indicate precipitation patterns, not rain rate, a storm warning or a future forecast. 10-minute updates; a fixed-extent image, not a tiled source. Frames use exact advertised observation times.',
                 )
-              : t(
-                  'GOES-19/18 longwave infrared Band 14 regional; NESDIS global longwave mosaic. Clouds only dims everything but bright, cold cloud tops; a brightness filter, not a cloud mask. Coverage and freshness differ by region.',
-                )),
+              : radar
+                ? t(
+                    'NOAA MRMS radar echoes indicate precipitation patterns, not rain rate, a storm warning or a future forecast. Native source approximately 1 km; display is limited to level 6. Frames use exact advertised observation times.',
+                  )
+                : t(
+                    'GOES-19/18 longwave infrared Band 14 regional; NESDIS global longwave mosaic. Clouds only dims everything but bright, cold cloud tops; a brightness filter, not a cloud mask. Coverage and freshness differ by region.',
+                  )),
       };
       controls.summary.settings = [
+        ...(radar
+          ? [
+              {
+                id: 'region',
+                label: t('REGION'),
+                chips: controls.chips.filter(({ params }) => params.product),
+              },
+            ]
+          : []),
         ...(satellite
           ? [
               {
@@ -831,6 +890,15 @@ export function createWeatherLayer({
       controls.summary.actions = controls.chips.filter(
         ({ id }) => id === 'coverage',
       );
+      if (radarTaiwan)
+        controls.summary.actions = [
+          ...controls.summary.actions,
+          {
+            id: 'cwa-radar-colorbar',
+            label: t('CWA color key ↗'),
+            href: 'https://www.cwa.gov.tw/V8/C/W/OBS_Radar_rain.html',
+          },
+        ];
       return controls;
     },
     setRowControlsListener(value) {
@@ -846,7 +914,7 @@ export function createWeatherLayer({
         error: error || rendering?.getDiagnostics().error || null,
         stale: Boolean(manifest?.stale || observationDelayed()),
         ...(source === undefined
-          ? { source: 'NOAA nowCOAST' }
+          ? { source: product === 'radar-taiwan' ? 'CWA' : 'NOAA nowCOAST' }
           : // Source text is data: the panel shows it untranslated.
             { source, sourceVerbatim: true }),
         observedAt: shownTime(),

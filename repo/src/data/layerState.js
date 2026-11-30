@@ -316,6 +316,10 @@ const OPTION_GROUPS = Object.freeze({
       light: 'l',
       strong: 's',
     }),
+    enumOption('product', 'p', 'radar', ['radar', 'radar-taiwan'], {
+      radar: 'r',
+      'radar-taiwan': 't',
+    }),
   ]),
   'weather-satellite': Object.freeze([
     satelliteFilterOption(),

@@ -3,6 +3,10 @@ import { readWindBody as readBytesCapped } from '../../src/sources/windBody.js';
 
 const BASE = 'https://nowcoast.noaa.gov/geoserver/observations/';
 const HOUR = 3600_000;
+// Fixed S3 redirect target for CWA fileapi datasets; exact-match only, never a prefix.
+const CWA_FILEAPI_BASE = 'https://opendata.cwa.gov.tw/fileapi/v1/opendataapi/';
+const CWA_S3_PREFIX =
+  'https://cwaopendata.s3.ap-northeast-1.amazonaws.com/Observation/';
 const PRODUCTS = Object.freeze({
   lightning: Object.freeze({
     service: 'lightning_detection',
@@ -13,6 +17,7 @@ const PRODUCTS = Object.freeze({
       'Pacific and Americas: 110°E across the dateline to 0°, 25°S–80°N; not global coverage.',
     description:
       'Observed 15-minute lightning strike density on an approximately 8 km grid, scaled as strikes/km²/min ×10³. Ground-network density, not individual GLM flashes.',
+    source: 'NOAA nowCOAST',
     attribution: 'NOAA/NWS nowCOAST; derived from Vaisala NLDN/GLD360',
     metadataTtlMs: 600_000,
     image: Object.freeze({ width: 4096, height: 2048 }),
@@ -26,6 +31,8 @@ const PRODUCTS = Object.freeze({
       'Contiguous United States; gaps do not establish absence of precipitation.',
     description:
       'Observed MRMS radar base reflectivity (dBZ), approximately 1 km and 4-minute updates; not a rainfall forecast.',
+    source: 'NOAA nowCOAST',
+    attribution: 'NOAA/NWS/NESDIS nowCOAST',
     image: Object.freeze({ width: 4096, height: 2048 }),
   }),
   clouds: Object.freeze({
@@ -37,6 +44,8 @@ const PRODUCTS = Object.freeze({
       'Global mosaic with incomplete polar coverage; nominal coverage 60°S–60°N.',
     description:
       'Longwave infrared cloud and land/sea temperature patterns, approximately 3 km; hourly updates with 2–3 hour source latency. Not a cloud-only mask.',
+    source: 'NOAA nowCOAST',
+    attribution: 'NOAA/NWS/NESDIS nowCOAST',
     image: Object.freeze({ width: 2048, height: 1024 }),
   }),
   'clouds-regional': Object.freeze({
@@ -48,7 +57,22 @@ const PRODUCTS = Object.freeze({
       'GOES East/West regional North American coverage; not a global image.',
     description:
       'GOES-19/18 longwave infrared Band 14 cloud and surface temperature patterns, approximately 2 km and 5-minute updates. Not a cloud-only mask.',
+    source: 'NOAA nowCOAST',
+    attribution: 'NOAA/NWS/NESDIS nowCOAST',
     image: Object.freeze({ width: 4096, height: 2048 }),
+  }),
+  'radar-taiwan': Object.freeze({
+    kind: 'cwa',
+    datasetId: 'O-A0058-006',
+    title: 'Taiwan composite radar reflectivity',
+    coverage:
+      'Taiwan and the Taiwan Strait; approximately 118–124°E, 20.5–26.5°N.',
+    description:
+      'CWA composite radar reflectivity mosaic over Taiwan and nearby waters, 10-minute updates; not a rainfall amount or forecast.',
+    source: 'CWA',
+    attribution: 'Central Weather Administration, Taiwan (CWA)',
+    metadataTtlMs: 120_000,
+    image: Object.freeze({ width: 3600, height: 3600 }),
   }),
 });
 
@@ -62,6 +86,10 @@ const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
 function failure(code, status = 503) {
   return Object.assign(new Error(code), { code, status });
 }
+
+// Read fresh each call, like firms.js's FIRMS_MAP_KEY; never cached as a
+// module-load-time constant so a key set after startup takes effect.
+const cwaApiKey = () => String(process.env.CWA_API_KEY || '').trim();
 
 /** Canonicalize only explicit UTC observations; never expand time intervals. */
 function observationTime(value) {
@@ -167,6 +195,85 @@ export function parseWeatherCapabilities(xml, product, nowMs = Date.now()) {
     .slice(-26);
   if (!recent.length) throw failure('weather_observations_expired');
   return { bounds, times: recent.slice(-13), allowedTimes: recent };
+}
+
+// CWA LongitudeRange/LatitudeRange are `"<number>-<number>"`; the separator
+// is `-`, so this format cannot carry a negative lower bound unambiguously.
+// Not a problem for Taiwan's positive-only ranges, which is all this parses.
+const CWA_RANGE = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/;
+
+/** Read a CWA fileapi dataset JSON (the `{cwaopendata:{dataset:{...}}}` shape
+ * documented for O-A0058-006) without trusting any field. Fail-closed like
+ * parseWeatherCapabilities: any missing/malformed field throws rather than
+ * returning partial data. The product updates every 10 minutes; two missed
+ * cycles (20 min) is treated as expired rather than serving a further
+ * out-of-date frame. */
+export function parseWeatherCwaMetadata(json, nowMs = Date.now(), datasetId = null) {
+  if (typeof json !== 'string' || json.length > 64 * 1024)
+    throw failure('invalid_weather_metadata');
+  let parsed;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    throw failure('invalid_weather_metadata');
+  }
+  const dataset = parsed?.cwaopendata?.dataset;
+  const info = dataset?.datasetInfo?.parameterSet;
+  const resource = dataset?.resource;
+  const dateTime = dataset?.DateTime;
+  if (
+    typeof info?.LongitudeRange !== 'string' ||
+    typeof info?.LatitudeRange !== 'string' ||
+    typeof resource?.ProductURL !== 'string' ||
+    typeof dateTime !== 'string'
+  )
+    throw failure('invalid_weather_metadata');
+  const lon = info.LongitudeRange.match(CWA_RANGE);
+  const lat = info.LatitudeRange.match(CWA_RANGE);
+  if (!lon || !lat) throw failure('invalid_weather_metadata');
+  const bounds = {
+    west: Number(lon[1]),
+    east: Number(lon[2]),
+    south: Number(lat[1]),
+    north: Number(lat[2]),
+  };
+  if (
+    !Object.values(bounds).every(Number.isFinite) ||
+    bounds.west < -180 ||
+    bounds.east > 180 ||
+    bounds.south < -90 ||
+    bounds.north > 90 ||
+    bounds.west >= bounds.east ||
+    bounds.south >= bounds.north
+  )
+    throw failure('invalid_weather_metadata');
+  // Never trust an arbitrary image host; only this exact, expected object —
+  // not just the bucket/prefix, which would also accept a sibling object,
+  // a trailing slash or an injected query string (codex read-only review,
+  // 2026-11-30). Callers that don't know the dataset id yet (tests exercising
+  // the parser in isolation) fall back to the looser prefix check.
+  if (
+    datasetId
+      ? resource.ProductURL !== `${CWA_S3_PREFIX}${datasetId}.png`
+      : !resource.ProductURL.startsWith(CWA_S3_PREFIX)
+  )
+    throw failure('invalid_weather_metadata');
+  const ms = Date.parse(dateTime);
+  if (!Number.isFinite(ms)) throw failure('invalid_weather_metadata');
+  if (ms > nowMs + 5 * 60_000) throw failure('invalid_weather_metadata');
+  // Measured live on 2026-11-30: CWA's own DateTime already lags real
+  // observation time by ~10+ minutes before publish (DateTime 00:20Z vs the
+  // PNG's Last-Modified 00:30:28Z), stacked on the ~10-minute update cadence.
+  // A 20-minute window would throw expired on every cycle; 60 minutes (six
+  // missed updates) tolerates that publish lag with margin.
+  if (nowMs - ms > 60 * 60_000) throw failure('weather_observations_expired');
+  const time = new Date(ms).toISOString();
+  return {
+    bounds,
+    times: [time],
+    allowedTimes: [time],
+    productUrl: resource.ProductURL,
+  };
 }
 
 /** A detail window `west,south,east,north` in degrees, rounded to 0.25° so cache
@@ -335,6 +442,38 @@ export function weatherProxy({
     signal.throwIfAborted();
     return value;
   }
+  /** Two-hop CWA fileapi fetch: the first hop's redirect Location must equal
+   * the fixed S3 JSON URL exactly (no prefix match, no following of any
+   * other destination); only then is the second hop fetched. Mirrors the
+   * no-redirect-trust spirit of upstream()'s `redirect: 'error'` for images. */
+  async function upstreamCwa(datasetId, signal) {
+    signal.throwIfAborted();
+    const key = cwaApiKey();
+    if (!key) throw failure('weather_upstream_unavailable');
+    const requestUrl = `https://opendata.cwa.gov.tw/fileapi/v1/opendataapi/${encodeURIComponent(datasetId)}?Authorization=${encodeURIComponent(key)}&format=JSON`;
+    const first = await fetchImpl(requestUrl, {
+      signal,
+      redirect: 'manual',
+    });
+    const location = first.headers.get('location');
+    await first.body?.cancel();
+    const expectedLocation = `${CWA_S3_PREFIX}${datasetId}.json`;
+    if (first.status !== 302 || location !== expectedLocation)
+      throw failure('weather_upstream_unavailable');
+    signal.throwIfAborted();
+    const second = await fetchImpl(expectedLocation, {
+      signal,
+      redirect: 'error',
+      headers: { Accept: 'application/json' },
+    });
+    if (!second.ok) {
+      await second.body?.cancel();
+      throw failure('weather_upstream_unavailable');
+    }
+    const text = await readResponseTextCapped(second, 64 * 1024, signal);
+    signal.throwIfAborted();
+    return text;
+  }
   async function getMetadata(product, signal) {
     signal.throwIfAborted();
     const old = metadata.get(product);
@@ -342,6 +481,26 @@ export function weatherProxy({
     if (old && now() - old.fetchedAt < (spec.metadataTtlMs ?? 120_000))
       return { ...old, stale: false };
     try {
+      if (spec.kind === 'cwa') {
+        const sharedKey = `metadata:cwa:${spec.datasetId}`;
+        if (
+          now() - (attempts.get(product) ?? -Infinity) < 30_000 &&
+          !operations.has(sharedKey)
+        )
+          throw failure('weather_upstream_unavailable');
+        attempts.set(product, now());
+        const json = await shared(
+          sharedKey,
+          (activeSignal) => upstreamCwa(spec.datasetId, activeSignal),
+          signal,
+        );
+        const value = {
+          ...parseWeatherCwaMetadata(json, now(), spec.datasetId),
+          fetchedAt: now(),
+        };
+        metadata.set(product, value);
+        return { ...value, stale: false };
+      }
       if (
         now() - (attempts.get(product) ?? -Infinity) < 30_000 &&
         !operations.has(`metadata:${spec.service}`)
@@ -388,8 +547,8 @@ export function weatherProxy({
       title: spec.title,
       coverage: spec.coverage,
       description: spec.description,
-      source: 'NOAA nowCOAST',
-      attribution: spec.attribution ?? 'NOAA/NWS/NESDIS nowCOAST',
+      source: spec.source,
+      attribution: spec.attribution,
       bounds: value?.bounds ?? null,
       times: value?.times ?? [],
       latest: time,
@@ -406,9 +565,11 @@ export function weatherProxy({
       tileSize: 256,
       maxLevel: 6,
       tilingScheme: 'geographic',
-      tileTemplate: time
-        ? `/api/weather/tile?product=${product}&time=${encodeURIComponent(time)}&z={z}&x={x}&y={y}`
-        : null,
+      // CWA's radar-taiwan is one fixed-extent image, not a WMS tile source.
+      tileTemplate:
+        time && spec.kind !== 'cwa'
+          ? `/api/weather/tile?product=${product}&time=${encodeURIComponent(time)}&z={z}&x={x}&y={y}`
+          : null,
       imageUrl: time
         ? `/api/weather/image?product=${product}&time=${encodeURIComponent(time)}`
         : null,
@@ -450,6 +611,20 @@ export function weatherProxy({
       const product = url.searchParams.get('product');
       if (!Object.hasOwn(PRODUCTS, product))
         return json(res, 400, { error: 'unknown_weather_product' });
+      // CWA's radar-taiwan is a single fixed-extent 3600×3600 image, not a
+      // WMS source: no tile endpoint, no arbitrary bbox/size on /image.
+      if (PRODUCTS[product].kind === 'cwa') {
+        if (url.pathname === '/tile')
+          throw failure('weather_tile_unsupported', 400);
+        if (url.pathname === '/image') {
+          if (url.searchParams.get('bbox') !== null)
+            throw failure('invalid_weather_bbox', 400);
+          const cwaSize = url.searchParams.get('size');
+          const nativeSize = `${PRODUCTS[product].image.width}x${PRODUCTS[product].image.height}`;
+          if (cwaSize !== null && cwaSize !== nativeSize)
+            throw failure('invalid_weather_image_size', 400);
+        }
+      }
       const wholeImage = url.pathname === '/image';
       const detailBox = wholeImage
         ? weatherImageBbox(url.searchParams.get('bbox'))
@@ -459,10 +634,12 @@ export function weatherProxy({
         url.searchParams.get('size') ??
         (wholeImage ? `${largest.width}x${largest.height}` : '256');
       if (
-        wholeImage
-          ? !IMAGE_SIZES.includes(size) ||
-            Number.parseInt(size, 10) > largest.width
-          : !['256', '512', '1024'].includes(size)
+        PRODUCTS[product].kind === 'cwa'
+          ? false
+          : wholeImage
+            ? !IMAGE_SIZES.includes(size) ||
+              Number.parseInt(size, 10) > largest.width
+            : !['256', '512', '1024'].includes(size)
       )
         throw failure(
           wholeImage
@@ -543,37 +720,87 @@ export function weatherProxy({
         if (now() - (tileFailures.get(key) ?? -Infinity) < 30_000)
           throw failure('weather_upstream_unavailable');
         const spec = PRODUCTS[product];
-        const upstreamUrl = new URL(`${BASE}${spec.service}/ows`);
-        upstreamUrl.search = new URLSearchParams({
-          service: 'WMS',
-          version: '1.1.1',
-          request: 'GetMap',
-          layers: spec.layer,
-          styles: spec.style,
-          srs: 'EPSG:4326',
-          bbox: bbox.join(','),
-          width: String(imageShape.width),
-          height: String(imageShape.height),
-          format: 'image/png',
-          transparent: 'true',
-          time,
-        }).toString();
-        try {
-          const bytes = await shared(
-            `image:${key}`,
-            (signal) => upstream(upstreamUrl.href, signal, imageShape),
-            controller.signal,
-          );
-          rememberTile(key, bytes);
-          cached = { bytes };
-        } catch (error) {
-          if (!controller.signal.aborted && error.status !== 429) {
-            tileFailures.delete(key);
-            tileFailures.set(key, now());
-            while (tileFailures.size > 128)
-              tileFailures.delete(tileFailures.keys().next().value);
+        if (spec.kind === 'cwa') {
+          // CWA has no tile/GetMap concept: the fetched image IS
+          // metadata.productUrl, straight from getMetadata's validated JSON.
+          // Not routed through upstream(): that helper requires an exact
+          // `image/png` Content-Type, but CWA's S3 object is served as
+          // `binary/octet-stream` (verified live 2026-11-30 via `curl -I`),
+          // so this fetch accepts that one additional value — the real
+          // gate is still the PNG magic-byte + IHDR-dimension check below.
+          try {
+            const bytes = await shared(
+              `image:${key}`,
+              async (signal) => {
+                signal.throwIfAborted();
+                const response = await fetchImpl(value.productUrl, {
+                  signal,
+                  redirect: 'error',
+                  headers: { Accept: 'image/png' },
+                });
+                if (
+                  !response.ok ||
+                  !/^(?:image\/png|binary\/octet-stream)(?:;|$)/i.test(
+                    response.headers.get('content-type') || '',
+                  )
+                ) {
+                  await response.body?.cancel();
+                  throw failure('weather_upstream_unavailable');
+                }
+                const raw = await readBytesCapped(
+                  response,
+                  imageShape.maxBytes,
+                  signal,
+                );
+                signal.throwIfAborted();
+                return validatePng(raw, imageShape.width, imageShape.height);
+              },
+              controller.signal,
+            );
+            rememberTile(key, bytes);
+            cached = { bytes };
+          } catch (error) {
+            if (!controller.signal.aborted && error.status !== 429) {
+              tileFailures.delete(key);
+              tileFailures.set(key, now());
+              while (tileFailures.size > 128)
+                tileFailures.delete(tileFailures.keys().next().value);
+            }
+            throw error;
           }
-          throw error;
+        } else {
+          const upstreamUrl = new URL(`${BASE}${spec.service}/ows`);
+          upstreamUrl.search = new URLSearchParams({
+            service: 'WMS',
+            version: '1.1.1',
+            request: 'GetMap',
+            layers: spec.layer,
+            styles: spec.style,
+            srs: 'EPSG:4326',
+            bbox: bbox.join(','),
+            width: String(imageShape.width),
+            height: String(imageShape.height),
+            format: 'image/png',
+            transparent: 'true',
+            time,
+          }).toString();
+          try {
+            const bytes = await shared(
+              `image:${key}`,
+              (signal) => upstream(upstreamUrl.href, signal, imageShape),
+              controller.signal,
+            );
+            rememberTile(key, bytes);
+            cached = { bytes };
+          } catch (error) {
+            if (!controller.signal.aborted && error.status !== 429) {
+              tileFailures.delete(key);
+              tileFailures.set(key, now());
+              while (tileFailures.size > 128)
+                tileFailures.delete(tileFailures.keys().next().value);
+            }
+            throw error;
+          }
         }
       }
       res.writeHead(200, {

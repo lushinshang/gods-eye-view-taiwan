@@ -464,6 +464,10 @@ export const DATA_CREDITS = [
     html: 'Observed weather: <a href="https://nowcoast.noaa.gov/" target="_blank" rel="noopener">NOAA nowCOAST</a> · NWS/OAR MRMS radar; NESDIS GOES and global satellite partners. <a href="https://oceanservice.noaa.gov/disclaimer.html" target="_blank" rel="noopener">Source disclaimer</a>.',
   },
   {
+    key: 'weather-cwa',
+    html: 'Taiwan radar: <a href="https://opendata.cwa.gov.tw/" target="_blank" rel="noopener">Central Weather Administration, Taiwan (CWA)</a> open data (O-A0058-006) · Government Open Data License v1.0. <a href="https://www.cwa.gov.tw/V8/C/W/OBS_Radar_rain.html" target="_blank" rel="noopener">Official color key</a>.',
+  },
+  {
     key: 'weather-cyclones',
     html: 'Cyclone advisories: <a href="https://www.nhc.noaa.gov/" target="_blank" rel="noopener">NOAA/NWS NHC / CPHC</a> · Atlantic and eastern/central North Pacific. Forecast center uncertainty, not storm size.',
   },

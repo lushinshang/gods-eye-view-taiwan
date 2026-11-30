@@ -21,6 +21,7 @@ How to read this:
 | **NOAA GFS (wind)** (`noaa-gfs-bdp-pds.s3.amazonaws.com`) | Global 10 m wind, optional 2 m temperature and mean sea-level pressure for Wind. Keyless; latest 6-hourly 0.25° cycle, byte-range GRIB2 reads, cached for an hour | U.S. public domain (NOAA); keyless via NOAA Open Data on AWS | "NOAA Global Forecast System (GFS)" (courtesy; not an endorsement) |
 | **ECMWF IFS (wind)** (`data.ecmwf.int/forecasts`, ECMWF Open Data) | The alternative Wind model: 10 m wind, optional 2 m temperature and mean sea-level pressure. Keyless; latest 6-hourly 0.25° run, byte-range GRIB2 reads, cached for an hour | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) plus the [ECMWF Terms of Use](https://apps.ecmwf.int/datasets/licences/general/) | "This service is based on data and products of the European Centre for Medium-Range Weather Forecasts (ECMWF)", with the CC BY 4.0 link, the modification notice and ECMWF's liability disclaimer — shown in-app |
 | **NOAA nowCOAST observed weather** (`nowcoast.noaa.gov/geoserver/observations/{weather_radar,satellite}/ows`, WMS 1.1.1) | Rain radar (MRMS base reflectivity, contiguous US, about 4-minute updates) and Satellite clouds (GOES-19/18 Band 14 regional infrared, about 5-minute updates; global infrared mosaic, hourly). Keyless; layer metadata refreshed every 2 minutes, exact-time images cached for up to 24 hours | [NOAA disclaimer](https://oceanservice.noaa.gov/disclaimer.html) | "NOAA nowCOAST · NWS/OAR MRMS radar; NESDIS GOES and global satellite partners" |
+| **CWA observed radar, Taiwan** (`opendata.cwa.gov.tw` dataset `O-A0058-006`) | Composite radar reflectivity over Taiwan and the Taiwan Strait (approximately 118–124°E, 20.5–26.5°N), about 10-minute updates. Requires a free `CWA_API_KEY` server-side token; fixed single whole-extent image, no WMS tiling | [Government Open Data License, Taiwan (Version 1.0)](https://data.gov.tw/license) | "Central Weather Administration, Taiwan (CWA)" — registered in attribution lightbox, links to CWA's own radar color key |
 | **NOAA nowCOAST lightning density** (`nowcoast.noaa.gov/geoserver/observations/lightning_detection/ows`) | Lightning density: 15-minute accumulated strike density on an approximately 8 km grid, Americas and Pacific. Keyless; layer metadata refreshed every 10 minutes, exact-time images cached for up to 24 hours | NOAA Level-5 derived product from Vaisala NLDN/GLD360; the [product description](https://ocean.weather.gov/lightning/lightning_pdd.php) permits public distribution of this density product, not of raw Vaisala detections | "NOAA/NWS nowCOAST; derived from Vaisala NLDN/GLD360" |
 | **NOAA NHC / CPHC advisories** (`www.nhc.noaa.gov/CurrentStorms.json` + the `mapservices.weather.noaa.gov` tropical weather summary MapServer) | Cyclone advisories: storm positions, forecast tracks, points and cones for the Atlantic and eastern/central North Pacific. Keyless through `/api/cyclones`; cached for 5 minutes | [NWS public-data terms](https://www.weather.gov/disclaimer); no endorsement implied | "NOAA/NWS NHC / CPHC" |
 | **Mapillary** (vector tiles, Graph API, MapillaryJS) | Street Level: coverage lines, image cones and the embedded viewer. Coverage tiles kept in server memory for 24 h | Imagery [CC BY-SA 4.0](https://www.mapillary.com/terms); API under the Mapillary terms with a client token | "© Mapillary contributors, CC BY-SA 4.0", shown on the globe while the provider is on |
@@ -439,6 +440,26 @@ Community context: [#85](https://github.com/bilawalsidhu/gods-eye-view/issues/85
 [#457 clouds](https://github.com/bilawalsidhu/gods-eye-view/pull/457).
 This implementation is original; those contributions have not been merged here.
 
+### Weather: observed radar, Taiwan (CWA)
+
+- **Source:** [CWA opendata platform](https://opendata.cwa.gov.tw/) dataset `O-A0058-006`
+  ("雷達整合回波圖-臺灣(鄰近地區)_透明底圖"), a single fixed-extent PNG refreshed roughly every
+  10 minutes, not a WMS tile service. Access requires a free personal API token from
+  opendata.cwa.gov.tw (`CWA_API_KEY` server-side env var); the panel shows an explicit
+  unavailable state when no token is configured, and the other four weather products are
+  unaffected either way.
+- **Rights/credit:** Central Weather Administration, Taiwan (CWA); Government Open Data License
+  v1.0 (attribution required — "來源：中央氣象署"). [CWA open data declaration](https://www.cwa.gov.tw/V8/C/information.html).
+- **Coverage/meaning:** Taiwan and the Taiwan Strait, approximately 118–124°E, 20.5–26.5°N; not a
+  global or regional-US product. Pre-colored composite radar reflectivity image, not a rainfall
+  amount or forecast. **CWA's own color scale is not the NOAA/NWS scale used by the `radar`
+  product above** — the two use different dBZ-to-color mappings, so the panel does not reuse the
+  existing NOAA legend for this product; it links to [CWA's official radar color key](https://www.cwa.gov.tw/V8/C/W/OBS_Radar_rain.html)
+  instead.
+- **Delivery:** fixed single whole-extent image (3600×3600), fetched once per observation and
+  tiled locally in the browser — the same no-further-network-request mechanism already used for
+  the global infrared mosaic above, not the per-tile WMS `GetMap` path used by the other three
+  nowCOAST products. No `/tile` endpoint exists for this product.
 
 ### Weather: NHC/CPHC cyclone advisories
 

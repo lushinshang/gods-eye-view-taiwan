@@ -8,6 +8,7 @@ import { msg } from '../../i18n/index.js';
 import { readResponseBytesCapped } from '../../sources/httpBody.js';
 import {
   acquireInfraredMosaic,
+  acquireWeatherImage,
   processInfraredImage,
 } from './infraredImage.js';
 // Bounded display detail for the hourly, approximately 3 km global product.
@@ -15,6 +16,11 @@ const GLOBAL_TILE_MAXIMUM_LEVEL = 3;
 // Six decoded 2048×1024 canvases (8 MiB each) bound the cache below 50 MiB.
 const MAX_MOSAICS = 6;
 const MAX_PREFETCH_TILES = 8;
+// CWA's radar-taiwan whole-extent image, capped like the shell host's copy.
+const MAX_WHOLE_IMAGE_BYTES = 16 * 1024 * 1024;
+/** Whole-extent, no-tile products: one fetched image, sliced locally. */
+const singleImageProduct = (product) =>
+  product === 'clouds' || product === 'radar-taiwan';
 // How often a staged frame waiting out its quiet interval rechecks readiness.
 export const READY_WAKE_MS = 150;
 
@@ -55,24 +61,36 @@ function createGlobeRendering({
     prefetchedKey = null;
   }
 
-  async function mosaic(time, mode, signal, onFetched) {
+  async function mosaic(product, size, time, mode, signal, onFetched) {
     signal.throwIfAborted();
-    const key = `${time}|${mode}`;
+    const key = `${product}|${time}|${mode}`;
     const texture = mosaics.get(key);
     if (texture) {
       mosaics.delete(key);
       mosaics.set(key, texture);
       return { texture, decodeMs: 0, cached: true };
     }
-    const result = await acquireInfraredMosaic(time, {
-      signal,
-      mode,
-      createCanvas,
-      fetchImpl,
-      decodeImage,
-      now,
-      onFetched,
-    });
+    const result =
+      product === 'clouds'
+        ? await acquireInfraredMosaic(time, {
+            signal,
+            mode,
+            createCanvas,
+            fetchImpl,
+            decodeImage,
+            now,
+            onFetched,
+          })
+        : await acquireWeatherImage(product, time, {
+            signal,
+            size,
+            maxBytes: MAX_WHOLE_IMAGE_BYTES,
+            createCanvas,
+            fetchImpl,
+            decodeImage,
+            now,
+            onFetched,
+          });
     // An aborted decode may still finish; never repopulate a cleared instance.
     signal.throwIfAborted();
     mosaics.delete(key);
@@ -125,7 +143,9 @@ function createGlobeRendering({
         ? 'NOAA/NWS lightning density · derived from Vaisala NLDN/GLD360'
         : snapshot.product === 'radar'
           ? 'NOAA nowCOAST · NWS/OAR MRMS'
-          : 'NOAA nowCOAST · NESDIS GOES / global satellite partners';
+          : snapshot.product === 'radar-taiwan'
+            ? 'Central Weather Administration, Taiwan (CWA)'
+            : 'NOAA nowCOAST · NESDIS GOES / global satellite partners';
   }
   function setCredit(frame) {
     const text = creditText(frame.creditSnapshot ?? frame.snapshot);
@@ -224,16 +244,25 @@ function createGlobeRendering({
           !snapshot.times.includes(time)
         )
           return false;
-        const global = snapshot.product === 'clouds';
-        const urls = global ? [] : prefetchTiles(snapshot, time);
-        const key = global ? `${time}|${infrared}` : urls.join('|');
+        const singleImage = singleImageProduct(snapshot.product);
+        const urls = singleImage ? [] : prefetchTiles(snapshot, time);
+        const key = singleImage
+          ? `${snapshot.product}|${time}|${infrared}`
+          : urls.join('|');
         if (prefetchJob?.key === key || prefetchedKey === key) return false;
         cancelPrefetch();
         job = { key, controller: new AbortController() };
         prefetchJob = job;
         const { signal } = job.controller;
         job.timeout = setTimeout(() => job.controller.abort(), timeoutMs);
-        if (global) await mosaic(time, infrared, signal);
+        if (singleImage)
+          await mosaic(
+            snapshot.product,
+            snapshot.imageSize,
+            time,
+            infrared,
+            signal,
+          );
         else
           await Promise.all(
             urls.map(async (url) => {
@@ -279,13 +308,13 @@ function createGlobeRendering({
       lastError = null;
       const { west, south, east, north } = snapshot.bounds;
       const rectangle = cesium.Rectangle.fromDegrees(west, south, east, north);
-      const global = snapshot.product === 'clouds';
+      const singleImage = singleImageProduct(snapshot.product);
       const frame = {
         snapshot,
         creditSnapshot,
         time,
         infrared,
-        mosaic: global
+        mosaic: singleImage
           ? { fetched: false, decodeMs: null, cached: false }
           : undefined,
         controller: new AbortController(),
@@ -294,7 +323,8 @@ function createGlobeRendering({
         priority:
           snapshot.product === 'lightning'
             ? 3
-            : snapshot.product === 'radar'
+            : snapshot.product === 'radar' ||
+                snapshot.product === 'radar-taiwan'
               ? 2
               : 1,
         product: snapshot.product,
@@ -375,23 +405,30 @@ function createGlobeRendering({
           return;
         }
         const tilingScheme = new cesium.GeographicTilingScheme(
-          global
+          snapshot.product === 'clouds'
             ? {
                 rectangle,
                 numberOfLevelZeroTilesX: 2,
                 numberOfLevelZeroTilesY: 1,
               }
-            : undefined,
+            : // radar-taiwan is a small bounded extent, not a world wrap: bound
+              // the scheme to its own rectangle instead.
+              singleImage
+              ? { rectangle }
+              : undefined,
         );
         setCredit(frame);
         const credit = frame.credit;
-        const provider = global
+        const provider = singleImage
           ? createRasterTileProvider({
               cesium,
               texture,
               rectangle,
               tilingScheme,
-              maximumLevel: GLOBAL_TILE_MAXIMUM_LEVEL,
+              maximumLevel:
+                snapshot.product === 'clouds'
+                  ? GLOBAL_TILE_MAXIMUM_LEVEL
+                  : nextProfile.maximumLevel,
               tileSize: nextProfile.tileSize,
               credit,
               createCanvas,
@@ -515,10 +552,17 @@ function createGlobeRendering({
         viewer.scene.requestRender();
         onChange();
       };
-      if (global) {
-        void mosaic(time, infrared, frame.controller.signal, () => {
-          frame.mosaic.fetched = true;
-        })
+      if (singleImage) {
+        void mosaic(
+          snapshot.product,
+          snapshot.imageSize,
+          time,
+          infrared,
+          frame.controller.signal,
+          () => {
+            frame.mosaic.fetched = true;
+          },
+        )
           .then(({ texture, decodeMs, cached }) => {
             frame.mosaic.decodeMs = decodeMs;
             frame.mosaic.cached = cached;

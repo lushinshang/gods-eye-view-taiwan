@@ -1,13 +1,25 @@
 import { readResponseTextCapped } from './common/http.js';
+import { parseCwaTyphoons } from './cyclonesCwa.js';
 
 const STATUS_URL = 'https://www.nhc.noaa.gov/CurrentStorms.json';
 const GIS =
   'https://mapservices.weather.noaa.gov/tropical/rest/services/tropical/NHC_tropical_weather_summary/MapServer';
+const CWA_STATUS_URL =
+  'https://opendata.cwa.gov.tw/api/v1/rest/datastore/W-C0034-005';
 const HOUR = 3600_000;
 // Data, not UI copy: src/layers/cyclones/index.js keeps the same English in
 // msg() and translates it when shown (likewise 'Cyclone data unavailable').
 const COVERAGE =
-  'Atlantic and eastern/central North Pacific; not worldwide cyclone coverage.';
+  'Atlantic and eastern/central North Pacific (NOAA NHC/CPHC) plus western North Pacific and South China Sea (CWA); not worldwide cyclone coverage.';
+const NHC_SOURCE = 'NOAA NHC / CPHC';
+const NHC_ATTRIBUTION =
+  'NOAA/NWS National Hurricane Center / Central Pacific Hurricane Center';
+const CWA_SOURCE = 'CWA';
+const CWA_ATTRIBUTION = 'Central Weather Administration, Taiwan (CWA)';
+// Read fresh each call, like weather.js's cwaApiKey(); never cached as a
+// module-load-time constant so a key set after startup takes effect. Shared
+// with the radar-taiwan product's env var — no separate CWA key for cyclones.
+const cwaApiKey = () => String(process.env.CWA_API_KEY || '').trim();
 const LAYERS = [
   { id: 5, cap: 512 * 1024, count: 500, kind: 'points' },
   { id: 6, cap: 512 * 1024, count: 32, kind: 'track' },
@@ -286,7 +298,58 @@ export function cycloneProxy({
     signal.throwIfAborted();
     return result;
   }
+  /** Independent of NHC's upstream(): no key means CWA is simply
+   * unavailable, never an attempted request. Any failure here (missing key,
+   * network, malformed payload) must never propagate past refresh() and
+   * must never affect the NHC storms gathered in the same refresh — the
+   * caller wraps this in its own try/catch and falls back to []. */
+  async function upstreamCwa(signal) {
+    signal.throwIfAborted();
+    const key = cwaApiKey();
+    if (!key) return [];
+    const url = `${CWA_STATUS_URL}?Authorization=${encodeURIComponent(key)}`;
+    const response = await fetchImpl(url, {
+      signal,
+      redirect: 'error',
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('cwa_cyclone_upstream_unavailable');
+    }
+    const json = JSON.parse(
+      await readResponseTextCapped(response, 512 * 1024, signal),
+    );
+    signal.throwIfAborted();
+    return parseCwaTyphoons(json, now());
+  }
   async function refresh(signal) {
+    // CWA runs concurrently with NHC on its own sub-controller and its own
+    // (shorter) deadline, so a slow/hung CWA upstream can never consume the
+    // NHC request's time budget nor force the whole refresh() to reject —
+    // it only ever resolves to [] on any failure, never rejects.
+    const cwaController = new AbortController();
+    const abortCwa = () => cwaController.abort();
+    signal.addEventListener('abort', abortCwa, { once: true });
+    const cwaTimer = setTimeout(
+      abortCwa,
+      Math.max(1, Math.floor(timeoutMs / 2)),
+    );
+    const cwaPromise = upstreamCwa(cwaController.signal)
+      .then((list) =>
+        list
+          .filter((storm) => storm.active)
+          .map(({ active, ...rest }) => ({
+            ...rest,
+            source: CWA_SOURCE,
+            attribution: CWA_ATTRIBUTION,
+          })),
+      )
+      .catch(() => [])
+      .finally(() => {
+        clearTimeout(cwaTimer);
+        signal.removeEventListener('abort', abortCwa);
+      });
     let storms = parseCycloneStatus(
       await upstream(STATUS_URL, 128 * 1024, signal),
       now(),
@@ -323,8 +386,14 @@ export function cycloneProxy({
         }));
       }
     }
+    const cwaStorms = await cwaPromise;
     signal.throwIfAborted();
-    cache = { storms, fetchedAt: now() };
+    const nhcStorms = storms.map((storm) => ({
+      ...storm,
+      source: NHC_SOURCE,
+      attribution: NHC_ATTRIBUTION,
+    }));
+    cache = { storms: [...nhcStorms, ...cwaStorms], fetchedAt: now() };
     return cache;
   }
   async function acquire(signal) {
@@ -365,9 +434,12 @@ export function cycloneProxy({
   function describe(value, stale = false) {
     return {
       schemaVersion: 1,
-      source: 'NOAA NHC / CPHC',
-      attribution:
-        'NOAA/NWS National Hurricane Center / Central Pacific Hurricane Center',
+      // Global defaults for clients that don't yet read per-storm
+      // source/attribution; kept as NHC's own for back-compat, since this
+      // feed originally carried NHC storms only. coverage below now spans
+      // both sources.
+      source: NHC_SOURCE,
+      attribution: NHC_ATTRIBUTION,
       coverage: COVERAGE,
       fetchedAt: value?.fetchedAt ?? null,
       stale: stale || !value,

@@ -548,7 +548,7 @@ test('advisory selection uses accessible row descriptors and shared camera hando
   const controls = h.layer.getRowControls();
   assert.equal(controls.readout, true);
   assert.deepEqual(controls.chips, []);
-  assert.equal(controls.summary.coverage, 'Atlantic · E/C Pacific');
+  assert.equal(controls.summary.coverage, 'Atlantic · Pacific');
   assert.equal(controls.summary.actions[0].href, storm().advisoryUrl);
   assert.equal(controls.summary.lines.length, 3);
   assert.deepEqual(controls.summary.settings, []);
@@ -558,6 +558,8 @@ test('advisory selection uses accessible row descriptors and shared camera hando
   assert.match(controls.summary.compact, /2 active storms · .* selected/);
   assert.equal(controls.summary.sections, undefined);
   assert.match(controls.list.ariaLabel, /NHC/);
+  assert.match(controls.list.ariaLabel, /CWA/);
+  assert.match(h.layer.getStats().source, /CWA/);
   assert.equal(controls.list.items.length, 2);
   assert.equal(controls.list.items[0].active, true);
   assert.match(controls.info, /awaiting advisory 10/);
@@ -571,6 +573,7 @@ test('advisory selection uses accessible row descriptors and shared camera hando
   assert.match(controls.info, /: 25\u00a0kt · .*: 1006\u00a0hPa/);
   assert.match(controls.infoTitle, /not storm size/);
   assert.match(controls.infoTitle, /follows the surface/);
+  assert.match(controls.infoTitle, /CWA/);
   assert.equal(controls.list.items[1].params.focus, true);
   assert.equal(
     controls.chips.some((chip) => chip.id === 'focus'),
@@ -599,7 +602,7 @@ test('empty successful coverage, unavailable source and stale advisory are diffe
   h.layer.enable();
   await h.layer.update();
   assert.equal(h.layer.getStats().empty, true);
-  assert.match(h.layer.getRowControls().summary.detail, /No active NHC\/CPHC/);
+  assert.match(h.layer.getRowControls().summary.detail, /No active cyclones/);
   next = { ...snapshot(), stale: true };
   await h.layer.update();
   assert.match(h.layer.getRowControls().summary.status, /stale/);

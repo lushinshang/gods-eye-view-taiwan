@@ -108,6 +108,67 @@ function fetcher(calls = [], data = status(), parts = collections()) {
     );
   };
 }
+// Real CWA W-C0034-005 shape (field names/values drawn from a live curl of
+// the endpoint on 2026-11-30), trimmed to the two AnalysisData.Fix needed to
+// produce a track. CWA_TIME's last fix is 1h35m before NOW, well inside the
+// 12h active window.
+const CWA_TIME = '2026-09-16T10:00:00+08:00'; // -> 2026-09-16T02:00:00.000Z
+function cwaTyphoon(overrides = {}) {
+  return {
+    Year: '2026',
+    TyphoonName: 'TESTSTORM',
+    CwaTyphoonName: '測試颱風',
+    CwaTdNo: '1',
+    CwaTyNo: '1',
+    AnalysisData: {
+      Fix: [
+        {
+          DateTime: '2026-09-16T04:00:00+08:00',
+          CoordinateLongitude: '121.0',
+          CoordinateLatitude: '23.0',
+          MaxWindSpeed: '20',
+          MaxGustSpeed: '28',
+          Pressure: '990',
+          MovingSpeed: '20',
+          MovingDirection: 'N',
+        },
+        {
+          DateTime: CWA_TIME,
+          CoordinateLongitude: '122.0',
+          CoordinateLatitude: '24.0',
+          MaxWindSpeed: '25',
+          MaxGustSpeed: '33',
+          Pressure: '985',
+          MovingSpeed: '25',
+          MovingDirection: 'N',
+        },
+      ],
+    },
+    ...overrides,
+  };
+}
+function cwaPayload(typhoons = [cwaTyphoon()]) {
+  return {
+    success: 'true',
+    records: { TropicalCyclones: { TropicalCyclone: typhoons } },
+  };
+}
+function fetcherWithCwa(
+  calls = [],
+  data = status(),
+  parts = collections(),
+  cwaData = cwaPayload(),
+) {
+  return async (url, options) => {
+    calls.push({ url: new URL(url), options });
+    if (url.includes('W-C0034-005')) return Response.json(cwaData);
+    return Response.json(
+      url.includes('CurrentStorms')
+        ? data
+        : parts[Number(url.match(/\/(\d)\/query/)[1]) - 5],
+    );
+  };
+}
 
 test('status retains official clocks, knots, source links and finite current position', () => {
   const storm = parseCycloneStatus(status(), NOW)[0];
@@ -490,4 +551,158 @@ test('shared refresh caps waiting consumers and rejects redirects without exposi
       }),
   });
   assert.equal(body(await redirected.request()).unavailable, true);
+});
+
+// CWA_API_KEY is also used by weatherProxy.test.mjs's radar-taiwan tests;
+// per CLAUDE.md / the task brief, every test below sets and restores it
+// itself in a try/finally (weatherProxy.test.mjs's own pattern) instead of
+// relying on whatever the running shell happens to leave in the environment.
+
+test('CWA and NHC storms merge into one list with correct per-storm source/attribution', async () => {
+  const previousKey = process.env.CWA_API_KEY;
+  process.env.CWA_API_KEY = 'test-key';
+  try {
+    const calls = [];
+    const { request } = install({ fetchImpl: fetcherWithCwa(calls) });
+    const snapshot = body(await request());
+    assert.equal(snapshot.storms.length, 2);
+    const nhc = snapshot.storms.find((s) => s.id === 'ep152026');
+    const cwa = snapshot.storms.find((s) => s.id === 'wp012026');
+    assert.ok(nhc, 'NHC storm present');
+    assert.ok(cwa, 'CWA storm present');
+    assert.equal(nhc.source, 'NOAA NHC / CPHC');
+    assert.match(nhc.attribution, /National Hurricane Center/);
+    assert.equal(cwa.source, 'CWA');
+    assert.match(cwa.attribution, /Central Weather Administration/);
+    assert.equal('active' in cwa, false, 'internal active flag must not leak');
+    assert.ok(
+      calls.some((c) => c.url.href.includes('W-C0034-005')),
+      'CWA upstream was actually requested',
+    );
+  } finally {
+    if (previousKey === undefined) delete process.env.CWA_API_KEY;
+    else process.env.CWA_API_KEY = previousKey;
+  }
+});
+
+test('missing CWA_API_KEY yields NHC-only storms with no CWA upstream request', async () => {
+  const previousKey = process.env.CWA_API_KEY;
+  delete process.env.CWA_API_KEY;
+  try {
+    const calls = [];
+    const { request } = install({ fetchImpl: fetcherWithCwa(calls) });
+    const snapshot = body(await request());
+    assert.equal(snapshot.unavailable, false);
+    assert.deepEqual(
+      snapshot.storms.map((s) => s.id),
+      ['ep152026'],
+    );
+    assert.equal(
+      calls.some((c) => c.url.href.includes('W-C0034-005')),
+      false,
+    );
+  } finally {
+    if (previousKey === undefined) delete process.env.CWA_API_KEY;
+    else process.env.CWA_API_KEY = previousKey;
+  }
+});
+
+test('a CWA response that fails parseCwaTyphoons leaves NHC storms unaffected', async () => {
+  const previousKey = process.env.CWA_API_KEY;
+  process.env.CWA_API_KEY = 'test-key';
+  try {
+    const { request } = install({
+      fetchImpl: fetcherWithCwa([], status(), collections(), {
+        success: 'false', // parseCwaTyphoons throws on this
+      }),
+    });
+    const snapshot = body(await request());
+    assert.equal(snapshot.unavailable, false);
+    assert.deepEqual(
+      snapshot.storms.map((s) => s.id),
+      ['ep152026'],
+    );
+  } finally {
+    if (previousKey === undefined) delete process.env.CWA_API_KEY;
+    else process.env.CWA_API_KEY = previousKey;
+  }
+});
+
+test('a CWA storm whose last fix is more than 12h stale is dropped from the output', async () => {
+  const previousKey = process.env.CWA_API_KEY;
+  process.env.CWA_API_KEY = 'test-key';
+  try {
+    const staleTyphoon = cwaTyphoon({
+      CwaTyNo: '2',
+      AnalysisData: {
+        Fix: [
+          {
+            // NOW is 2026-09-16T03:35Z; this fix is ~23.5h before that.
+            DateTime: '2026-09-15T12:00:00+08:00',
+            CoordinateLongitude: '120.0',
+            CoordinateLatitude: '22.0',
+            MaxWindSpeed: '18',
+            MaxGustSpeed: '25',
+            Pressure: '995',
+            MovingSpeed: '15',
+            MovingDirection: 'N',
+          },
+        ],
+      },
+    });
+    const { request } = install({
+      fetchImpl: fetcherWithCwa([], status(), collections(), {
+        success: 'true',
+        records: { TropicalCyclones: { TropicalCyclone: [staleTyphoon] } },
+      }),
+    });
+    const snapshot = body(await request());
+    assert.deepEqual(
+      snapshot.storms.map((s) => s.id),
+      ['ep152026'],
+      'stale CWA storm (active:false) must not reach the output',
+    );
+  } finally {
+    if (previousKey === undefined) delete process.env.CWA_API_KEY;
+    else process.env.CWA_API_KEY = previousKey;
+  }
+});
+
+test('a CWA upstream that hangs forever never delays or breaks the NHC response', async () => {
+  const previousKey = process.env.CWA_API_KEY;
+  process.env.CWA_API_KEY = 'test-key';
+  try {
+    const good = fetcher();
+    const { request } = install({
+      timeoutMs: 40, // cwaController aborts at timeoutMs/2 = 20ms
+      fetchImpl: async (url, options) => {
+        if (url.includes('W-C0034-005'))
+          // Mirrors a real hung fetch: only settles when its own
+          // (CWA-specific) AbortSignal fires, never on its own.
+          return new Promise((_resolve, reject) => {
+            options.signal.addEventListener(
+              'abort',
+              () => reject(new Error('aborted')),
+              { once: true },
+            );
+          });
+        return good(url, options);
+      },
+    });
+    const start = Date.now();
+    const snapshot = body(await request());
+    const elapsed = Date.now() - start;
+    assert.equal(snapshot.unavailable, false);
+    assert.deepEqual(
+      snapshot.storms.map((s) => s.id),
+      ['ep152026'],
+    );
+    assert.ok(
+      elapsed < 1000,
+      `NHC response must not wait out CWA's own deadline (took ${elapsed}ms)`,
+    );
+  } finally {
+    if (previousKey === undefined) delete process.env.CWA_API_KEY;
+    else process.env.CWA_API_KEY = previousKey;
+  }
 });

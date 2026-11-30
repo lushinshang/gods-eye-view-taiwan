@@ -33,7 +33,7 @@ const utc = (value) =>
     ? `${formatUtcDayMonth(value).replace('-', '-\u2060')}\u00a0${isolate(value.slice(11, 16))}\u00a0UTC`
     : t('Unavailable');
 const COVERAGE = msg(
-  'Atlantic and eastern/central North Pacific; not worldwide cyclone coverage.',
+  'Atlantic and eastern/central North Pacific (NOAA NHC/CPHC) plus western North Pacific and South China Sea (CWA); not worldwide cyclone coverage.',
 );
 // The server sends the same English coverage (server/providers/cyclones.js);
 // data stays English and is translated here, where it is shown.
@@ -46,6 +46,8 @@ const errorText = (error) =>
   error && (SERVER_REASONS.has(error) ? t(error) : translateKnown(error));
 // NHC's Tropical Cyclone Status JSON reference: PTC is post-tropical, PC is a
 // potential tropical cyclone, and subtropical systems are STS and STD.
+// CWA (server/providers/cyclonesCwa.js) shares NHC's TD code (same meaning,
+// tropical depression) and adds its own TY1/TY2/TY3 typhoon intensity tiers.
 const CLASSIFICATION_NAMES = Object.freeze({
   PC: msg('Potential tropical cyclone'),
   PTC: msg('Post-tropical cyclone'),
@@ -54,6 +56,9 @@ const CLASSIFICATION_NAMES = Object.freeze({
   TD: msg('Tropical depression'),
   STS: msg('Subtropical storm'),
   STD: msg('Subtropical depression'),
+  TY1: msg('Typhoon (light)'),
+  TY2: msg('Typhoon (moderate)'),
+  TY3: msg('Typhoon (severe)'),
 });
 const classificationName = (code) =>
   Object.hasOwn(CLASSIFICATION_NAMES, code)
@@ -201,7 +206,7 @@ export function createCyclonesLayer({
     id: 'weather-cyclones',
     name: 'Cyclone advisories',
     icon: '◉',
-    source: 'NOAA NHC / CPHC',
+    source: 'NOAA NHC/CPHC + CWA',
     updateInterval: 300_000,
     init(nextViewer) {
       viewer = nextViewer;
@@ -384,7 +389,7 @@ export function createCyclonesLayer({
             time: utc(storm.issuedAt),
           })
         : empty
-          ? t('No active NHC/CPHC systems')
+          ? t('No active cyclones')
           : stormCount
             ? activeStorms
             : loading
@@ -393,8 +398,8 @@ export function createCyclonesLayer({
       const controls = {
         readout: true,
         summary: {
-          label: t('Cyclones · NHC / CPHC'),
-          coverage: t('Atlantic · E/C Pacific'),
+          label: t('Cyclones'),
+          coverage: t('Atlantic · Pacific'),
           compact: stormCount
             ? storm
               ? t('{storms} · {name} selected', {
@@ -432,7 +437,7 @@ export function createCyclonesLayer({
           units: 'kt',
         },
         list: {
-          ariaLabel: t('Active NHC and CPHC cyclone advisories'),
+          ariaLabel: t('Active NHC, CPHC, and CWA cyclone advisories'),
           items: (snapshot?.storms || []).map((item, index) => ({
             id: item.id,
             ordinal: index + 1,
@@ -460,7 +465,7 @@ export function createCyclonesLayer({
           ? `${detail}\n${position}\n${intensity}\n${geometry}${status && status !== geometry ? '\n' + status : ''}\n${coverageText(snapshot.coverage)}`
           : `${detail}${status ? '\n' + status : ''}\n${coverageText(snapshot?.coverage)}`,
         infoTitle: t(
-          'Select a storm on the map, or choose a storm in the list to select it and move the camera. Click empty map space to clear the selection. NOAA NHC/CPHC advisory context. The cone describes forecast center-track uncertainty, not storm size or the full hazard area. Forecast point labels are source lead hours, not times computed from advisory issuance. Geometry follows the surface; height is not weather altitude. Consult the official advisory.',
+          'Select a storm on the map, or choose a storm in the list to select it and move the camera. Click empty map space to clear the selection. NOAA NHC/CPHC advisory context for the Atlantic and eastern/central Pacific, CWA advisory context for the western Pacific and South China Sea. The cone describes forecast center-track uncertainty, not storm size or the full hazard area. Forecast point labels are source lead hours, not times computed from advisory issuance. Geometry follows the surface; height is not weather altitude. Consult the official advisory.',
         ),
       };
       return controls;
@@ -507,7 +512,7 @@ export function createCyclonesLayer({
         loading,
         error,
         stale: Boolean(snapshot?.stale),
-        source: 'NOAA NHC / CPHC',
+        source: 'NOAA NHC/CPHC + CWA',
         advisoryAt: storm?.issuedAt || null,
         empty: Boolean(
           snapshot && !snapshot.unavailable && !snapshot.storms.length,

@@ -472,6 +472,10 @@ export const DATA_CREDITS = [
     html: 'Cyclone advisories: <a href="https://www.nhc.noaa.gov/" target="_blank" rel="noopener">NOAA/NWS NHC / CPHC</a> · Atlantic and eastern/central North Pacific. Forecast center uncertainty, not storm size.',
   },
   {
+    key: 'weather-cyclones-cwa',
+    html: 'Taiwan typhoon advisories: <a href="https://opendata.cwa.gov.tw/" target="_blank" rel="noopener">Central Weather Administration, Taiwan (CWA)</a> open data (W-C0034-005) · Government Open Data License, Taiwan (Version 1.0) · western North Pacific and South China Sea.',
+  },
+  {
     key: 'weather-lightning',
     html: 'Lightning density: NOAA/NWS nowCOAST · derived from Vaisala NLDN/GLD360. <a href="https://ocean.weather.gov/lightning/lightning_pdd.php" target="_blank" rel="noopener">Public derived density product</a>, not raw detections.',
   },

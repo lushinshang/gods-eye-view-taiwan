@@ -24,6 +24,7 @@ How to read this:
 | **CWA observed radar, Taiwan** (`opendata.cwa.gov.tw` dataset `O-A0058-006`) | Composite radar reflectivity over Taiwan and the Taiwan Strait (approximately 118–124°E, 20.5–26.5°N), about 10-minute updates. Requires a free `CWA_API_KEY` server-side token; fixed single whole-extent image, no WMS tiling | [Government Open Data License, Taiwan (Version 1.0)](https://data.gov.tw/license) | "Central Weather Administration, Taiwan (CWA)" — registered in attribution lightbox, links to CWA's own radar color key |
 | **NOAA nowCOAST lightning density** (`nowcoast.noaa.gov/geoserver/observations/lightning_detection/ows`) | Lightning density: 15-minute accumulated strike density on an approximately 8 km grid, Americas and Pacific. Keyless; layer metadata refreshed every 10 minutes, exact-time images cached for up to 24 hours | NOAA Level-5 derived product from Vaisala NLDN/GLD360; the [product description](https://ocean.weather.gov/lightning/lightning_pdd.php) permits public distribution of this density product, not of raw Vaisala detections | "NOAA/NWS nowCOAST; derived from Vaisala NLDN/GLD360" |
 | **NOAA NHC / CPHC advisories** (`www.nhc.noaa.gov/CurrentStorms.json` + the `mapservices.weather.noaa.gov` tropical weather summary MapServer) | Cyclone advisories: storm positions, forecast tracks, points and cones for the Atlantic and eastern/central North Pacific. Keyless through `/api/cyclones`; cached for 5 minutes | [NWS public-data terms](https://www.weather.gov/disclaimer); no endorsement implied | "NOAA/NWS NHC / CPHC" |
+| **CWA typhoon advisories, Taiwan** (`opendata.cwa.gov.tw` dataset `W-C0034-005`) | Typhoon positions and forecast tracks for the western North Pacific and South China Sea, merged into `/api/cyclones` alongside NHC/CPHC. No cone/uncertainty polygon. Requires a free `CWA_API_KEY` server-side token (shared with the Taiwan radar layer) | [Government Open Data License, Taiwan (Version 1.0)](https://data.gov.tw/license) | "Central Weather Administration, Taiwan (CWA)" — registered in attribution lightbox |
 | **Mapillary** (vector tiles, Graph API, MapillaryJS) | Street Level: coverage lines, image cones and the embedded viewer. Coverage tiles kept in server memory for 24 h | Imagery [CC BY-SA 4.0](https://www.mapillary.com/terms); API under the Mapillary terms with a client token | "© Mapillary contributors, CC BY-SA 4.0", shown on the globe while the provider is on |
 | **Google Street View** (Maps JavaScript API) | Street Level, on the Google 3D map only (Google's terms): Google's panorama viewer and nearest-panorama lookups; panorama dates and addresses kept for the session only | Google Maps Platform ToS (your own key + billing; every panorama load is billed) | "Street View imagery © Google" on the globe while the provider is on, and Google's logo and terms in the viewer |
 | **KartaView** (`api.kartaview.org` coverage tiles and photo API, `cdn.kartaview.org` image proxy, `storage*.openstreetcam.org` photos) | Street Level: coverage lines (z13–14 JSON tiles; with the imagery filter on, KartaView's filtered PNG tiles as a mask), nearest-photo lookups, the photo's sequence and the photo itself, fetched by the browser. Keyless; nothing cached beyond the session | Imagery [CC BY-SA 4.0](https://kartaview.org/terms) (KartaView terms §4); the public API needs no token | "© KartaView contributors, CC BY-SA 4.0", shown on the globe while the provider is on |
@@ -475,6 +476,25 @@ This implementation is original; those contributions have not been merged here.
 - **Delivery:** keyless same-origin `/api/cyclones`, five-minute singleflight cache,
   fixed upstream endpoints, bounded bodies/geometry/deadline, explicit unavailable/stale states.
   Direct status fetching is unsuitable in browsers because NHC does not advertise CORS.
+
+### Weather: CWA typhoon advisories, Taiwan
+
+- **Source:** [CWA tropical cyclone forecast](https://opendata.cwa.gov.tw/api/v1/rest/datastore/W-C0034-005)
+  dataset `W-C0034-005`, merged into the same `/api/cyclones` response as the NHC/CPHC advisories
+  above.
+- **Rights/credit:** Central Weather Administration, Taiwan (CWA);
+  [Government Open Data License, Taiwan (Version 1.0)](https://data.gov.tw/license).
+  Requires a free `CWA_API_KEY` server-side token (the same env var the Taiwan radar layer uses;
+  no separate key).
+- **Coverage/meaning:** western North Pacific and South China Sea, not global cyclone coverage.
+  CWA supplies analysis fixes (storm position/track history) and, when available, a forecast
+  track — no cone/uncertainty polygon is published for this dataset, so none is shown.
+- **Known limitation — "active" is a local heuristic, not an official CWA field:** the
+  `W-C0034-005` listing is not reliable as "every entry is an active storm" — in practice the
+  listing retains storms that have already dissipated and is not pruned in real time. This app
+  therefore treats a storm as active only when its most recent analysis fix is within 12 hours
+  of the current time; storms older than that are filtered out before merging. This 12-hour
+  cutoff is this app's own rule, not an official CWA active/inactive flag.
 
 ### Weather: observed lightning density
 

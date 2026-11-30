@@ -115,6 +115,41 @@ test('cyclone projection preserves MultiPolygon holes/dateline and separates adv
     value.storms[0].cone.coordinates,
   );
 });
+test('current geometryStatus with track and forecastPoints but no cone (CWA shape) is accepted', () => {
+  const value = current();
+  value.storms[0].cone = null;
+  const result = validateCycloneSnapshot(value);
+  assert.equal(result.storms[0].cone, null);
+  assert.ok(result.storms[0].track);
+  assert.ok(result.storms[0].forecastPoints.length);
+});
+test('a wp-prefixed id with advisoryNumber:null and geometryAdvisoryNumber:null (actual CWA output shape) is accepted', () => {
+  const value = current();
+  const storm = value.storms[0];
+  storm.id = 'wp312026';
+  storm.basin = 'WP';
+  storm.advisoryNumber = null;
+  storm.geometryAdvisoryNumber = null;
+  storm.cone = null;
+  storm.advisoryUrl = null;
+  storm.outlookUrl = null;
+  const result = validateCycloneSnapshot(value);
+  assert.equal(result.storms[0].id, 'wp312026');
+  assert.equal(result.storms[0].advisoryNumber, null);
+  assert.equal(result.storms[0].geometryAdvisoryNumber, null);
+  assert.equal(result.storms[0].advisoryUrl, null);
+  assert.equal(result.storms[0].outlookUrl, null);
+});
+test('a mismatched id/basin prefix (wp id claiming a non-WP basin) is rejected', () => {
+  const value = current();
+  const storm = value.storms[0];
+  storm.id = 'wp312026';
+  storm.advisoryNumber = null;
+  storm.geometryAdvisoryNumber = null;
+  storm.cone = null;
+  storm.basin = 'EP'; // must equal id's two-letter prefix uppercased
+  assert.throws(() => validateCycloneSnapshot(value));
+});
 test('successful empty coverage is distinct from unavailable', () => {
   const value = fixture();
   value.storms = [];

@@ -9,6 +9,7 @@ import { initGevVoiceCommands } from '../voice/gevRealtime.js';
 import { installViews, isEmbeddedInline } from './embed.js';
 import { installScopeMask, destroyScopeMask } from '../scopeMask.js';
 import { installLayerReleaseTrim } from '../sceneCommandRelease.js';
+import { installCameraNoiseSettle } from '../cameraNoiseSettle.js';
 import {
   installRenderGovernor,
   getRenderGovernorDiagnostics,
@@ -116,6 +117,9 @@ export function createApplicationTools({
   // nothing animates per frame. Installed AFTER every module above has had
   // its chance to register pre-install holds. (perf wave 2)
   installRenderGovernor(viewer);
+  // A parked camera whose float noise reads as movement would keep that idle
+  // mode rendering and the frame rate cap lifted.
+  defer(installCameraNoiseSettle(viewer.scene));
   // Cesium keeps a turned-off layer's draw commands (and so all its entities)
   // alive in reused per-pass arrays; trim them after each disable.
   defer(

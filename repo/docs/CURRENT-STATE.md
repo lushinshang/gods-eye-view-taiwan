@@ -2414,10 +2414,14 @@ which embeds the MAP_KEY.
 > camera movement, any other holder (tracking included) and idle mode use 60.
 > The governor is the only writer after `src/app/viewer.js` builds the viewer.
 > Measured in headless Chrome on an M4 with both fleets on: GPU time 51–52% at
-> 60 fps, 29% capped. Known limit: after tracking some aircraft, float noise
-> in the released camera's `up`/`right` vectors crosses Cesium's 1e-15 change
-> tolerance, so `moveEnd` never fires and the rate stays at 60 until the view
-> is set again (the noise was also seen before the cap existed). The
+> 60 fps, 29% capped.
+> **Parked camera noise (2026-12-03, `src/cameraNoiseSettle.js`):** in some
+> poses (reached, for one, by releasing a tracked aircraft) float noise in the
+> camera vectors crossed Cesium's 1e-15 change tolerance, so a parked scene
+> with zero holds kept rendering (12 fps measured) and `moveEnd` never fired.
+> Before each Cesium camera check, a pose within 1e-6 m / 1e-12 of the recorded
+> one is put back to it. It wraps the private `_defaultView`; its test pins the
+> Cesium shape, and `scripts/qa-perf.mjs` §6 replays a captured pose. The
 > circular scope is an explicit canvas (`src/scopeMask.js`, DISPLAY-rail
 > SCOPE toggle + FEATHER slider, hash keys `sc`/`scf`) — it is NOT the
 > six zero-intensity style stages anymore (those are disabled; see the

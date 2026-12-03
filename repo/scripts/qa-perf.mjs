@@ -16,6 +16,8 @@
  *     and ≥5× the idle count over the same window).
  *  5. Flights disabled again → back to idle (near-zero fires).
  *  6. Governor diagnostics agree with the mode at every step.
+ *  7. A parked pose whose float noise would read as camera movement still
+ *     idles (src/cameraNoiseSettle.js).
  *
  * ── WHAT THE IDLE WINDOWS MEASURE, AND WHY THEY WAIT ────────────────────────
  *
@@ -401,11 +403,6 @@ try {
       cameraMovedM: Math.round(Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z)),
     };
   });
-  const homeView = await page.evaluate(() => {
-    const { camera } = window.__godsEyeView.viewer;
-    const { x, y, z } = camera.positionWC;
-    return { position: { x, y, z }, heading: camera.heading, pitch: camera.pitch, roll: camera.roll };
-  });
   check('parked flights-on cadence is capped (35–65% of rAF)', halfRate(active), { ...active, ...(await rateState()) });
   check('flights-on renders ≥5× idle renders', active.renders >= Math.max(1, idle.renders) * 5, { active: active.renders, idle: idle.renders });
 
@@ -448,18 +445,7 @@ try {
   await page.evaluate(() => {
     window.__godsEyeView.dataManager.layers.get('flights').module.stopTracking({ origin: 'user' });
   });
-  // Return to the parked view first. After some tracked aircraft the released
-  // camera's `up` vector keeps changing by float noise, Cesium never raises
-  // moveEnd, and the cap stays lifted until the view is set again. Which
-  // aircraft is tracked depends on the live feed, so this check covers the hold
-  // release, not that drift (see docs/CURRENT-STATE.md).
-  await page.evaluate((home) => {
-    const { camera } = window.__godsEyeView.viewer;
-    const { x, y, z } = home.position;
-    const destination = Object.assign(camera.positionWC.clone(), { x, y, z });
-    camera.setView({ destination, orientation: { heading: home.heading, pitch: home.pitch, roll: home.roll } });
-  }, homeView);
-  await new Promise((r) => setTimeout(r, 5_000));
+  await new Promise((r) => setTimeout(r, 6_000));
   const released = await countFrames(3_000);
   check('the cap returns after tracking stops', halfRate(released), { ...released, ...(await rateState()) });
   await page.evaluate(async () => {
@@ -487,6 +473,39 @@ try {
   check('the scene holds a settled quiet run again before the second idle window', teardownSettle.quiet, teardownSettle);
   check('governor returns to idle after disable', d5?.mode === 'idle', d5);
   check('scene stops rendering again (≤4 fires / 5s)', idleAgain.renders <= 4, idleAgain);
+
+  // ── 6. a pose whose float noise read as movement still idles ───────────
+  // Captured after tracking an aircraft. Assigned directly: setView would
+  // renormalize it into a different pose.
+  const noisyPose = {
+    position: [-2750742.2862936906, 5118250.595876662, 2666161.73637972],
+    direction: [0.40748546428764987, -0.7581999705291922, 0.5090072701679326],
+    up: [-0.24096441392931067, 0.44835761653335554, 0.8607622197309965],
+    right: [-0.8808471760833276, -0.4734007312901274, 2.1105339698124226e-13],
+  };
+  const assigned = await page.evaluate((pose) => {
+    const { viewer } = window.__godsEyeView;
+    viewer.camera.cancelFlight();
+    for (const [key, [x, y, z]] of Object.entries(pose)) Object.assign(viewer.camera[key], { x, y, z });
+    viewer.scene.requestRender();
+    const identity = Array.from(viewer.camera.transform).every((v, i) => v === (i % 5 === 0 ? 1 : 0));
+    return { identity };
+  }, noisyPose);
+  // The vectors reproduce the captured pose only in the world frame.
+  check('the noisy pose is assigned in the world frame', assigned.identity, assigned);
+  const noisySettle = await settleUntilQuiet();
+  const noisyIdle = await countFrames(5_000);
+  check('a parked noisy pose reaches a settled quiet run', noisySettle.quiet, noisySettle);
+  check('a parked noisy pose stops rendering (≤4 fires / 5s)', noisyIdle.renders <= 4, noisyIdle);
+  // A dead render loop would also count zero; it must still answer a request.
+  const answered = await Promise.all([
+    countFrames(1_500),
+    page.evaluate(() => new Promise((resolve) => setTimeout(() => {
+      window.__godsEyeView.viewer.scene.requestRender();
+      resolve(true);
+    }, 300))),
+  ]).then(([frames]) => frames);
+  check('the render loop is still alive on the noisy pose', answered.renders >= 1, answered);
 } finally {
   await browser.close();
 }

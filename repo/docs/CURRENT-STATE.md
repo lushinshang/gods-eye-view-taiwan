@@ -2408,7 +2408,16 @@ which embeds the MAP_KEY.
 > governor (`src/renderGovernor.js` — hold/release from every per-frame
 > animator; discrete mutators call `governorRequestRender`). Any NEW
 > per-frame visual animation MUST register a hold; any new discrete scene
-> mutation MUST request a frame — `scripts/qa-perf.mjs` is the gate. The
+> mutation MUST request a frame — `scripts/qa-perf.mjs` is the gate.
+> **Frame rate cap (2026-12-03):** while the camera is parked and every hold
+> is `flights` or `military`, the governor sets `viewer.targetFrameRate` to 30;
+> camera movement, any other holder (tracking included) and idle mode use 60.
+> The governor is the only writer after `src/app/viewer.js` builds the viewer.
+> Measured in headless Chrome on an M4 with both fleets on: GPU time 51–52% at
+> 60 fps, 29% capped. Known limit: after tracking some aircraft, float noise
+> in the released camera's `up`/`right` vectors crosses Cesium's 1e-15 change
+> tolerance, so `moveEnd` never fires and the rate stays at 60 until the view
+> is set again (the noise was also seen before the cap existed). The
 > circular scope is an explicit canvas (`src/scopeMask.js`, DISPLAY-rail
 > SCOPE toggle + FEATHER slider, hash keys `sc`/`scf`) — it is NOT the
 > six zero-intensity style stages anymore (those are disabled; see the

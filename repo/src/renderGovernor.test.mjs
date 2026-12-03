@@ -4,6 +4,7 @@ import {
   installRenderGovernor,
   holdContinuousRender,
   releaseContinuousRender,
+  uninstallRenderGovernor,
   governorRequestRender,
   getRenderGovernorDiagnostics,
   _resetRenderGovernorForTest,
@@ -16,7 +17,20 @@ function makeViewer() {
     maximumRenderTimeChange: 0,
     requestRender() { calls.requestRender += 1; },
   };
-  return { viewer: { scene }, scene, calls };
+  const camera = { moveStart: makeEvent(), moveEnd: makeEvent() };
+  return { viewer: { scene, camera, targetFrameRate: 60 }, scene, camera, calls };
+}
+
+function makeEvent() {
+  const listeners = new Set();
+  return {
+    addEventListener(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    raise() { for (const listener of listeners) listener(); },
+    count: () => listeners.size,
+  };
 }
 
 beforeEach(() => _resetRenderGovernorForTest());
@@ -97,4 +111,61 @@ test('holds registered before install apply at install time', () => {
   assert.equal(scene.requestRenderMode, false, 'pre-install hold keeps continuous mode');
   releaseContinuousRender('flights');
   assert.equal(scene.requestRenderMode, true);
+});
+
+test('a parked scene that only the aircraft fleets animate is capped at 30 fps', () => {
+  const { viewer } = makeViewer();
+  installRenderGovernor(viewer);
+  holdContinuousRender('flights');
+  assert.equal(viewer.targetFrameRate, 30);
+  holdContinuousRender('military');
+  assert.equal(viewer.targetFrameRate, 30);
+  releaseContinuousRender('flights');
+  assert.equal(viewer.targetFrameRate, 30, 'military alone is a fleet too');
+});
+
+test('any other holder keeps the full frame rate', () => {
+  const { viewer } = makeViewer();
+  installRenderGovernor(viewer);
+  holdContinuousRender('satellites');
+  assert.equal(viewer.targetFrameRate, 60);
+  holdContinuousRender('flights');
+  assert.equal(viewer.targetFrameRate, 60);
+  releaseContinuousRender('satellites');
+  assert.equal(viewer.targetFrameRate, 30);
+  holdContinuousRender('tracked-entity');
+  assert.equal(viewer.targetFrameRate, 60);
+});
+
+test('a moving camera gets the full frame rate until it settles', () => {
+  const { viewer, camera } = makeViewer();
+  installRenderGovernor(viewer);
+  holdContinuousRender('flights');
+  camera.moveStart.raise();
+  assert.equal(viewer.targetFrameRate, 60);
+  holdContinuousRender('military');
+  assert.equal(viewer.targetFrameRate, 60, 'a hold change keeps the movement');
+  camera.moveEnd.raise();
+  assert.equal(viewer.targetFrameRate, 30);
+});
+
+test('idle mode and uninstall leave the full frame rate behind', () => {
+  const { viewer, camera } = makeViewer();
+  installRenderGovernor(viewer);
+  assert.equal(viewer.targetFrameRate, 60);
+  holdContinuousRender('flights');
+  releaseContinuousRender('flights');
+  assert.equal(viewer.targetFrameRate, 60);
+  holdContinuousRender('flights');
+  uninstallRenderGovernor(viewer);
+  assert.equal(viewer.targetFrameRate, 60);
+  assert.equal(camera.moveStart.count() + camera.moveEnd.count(), 0);
+});
+
+test('installing twice subscribes to the camera once', () => {
+  const { viewer, camera } = makeViewer();
+  installRenderGovernor(viewer);
+  installRenderGovernor(viewer);
+  assert.equal(camera.moveStart.count(), 1);
+  assert.equal(camera.moveEnd.count(), 1);
 });

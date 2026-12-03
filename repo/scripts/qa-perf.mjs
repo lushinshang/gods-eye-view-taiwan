@@ -10,7 +10,9 @@
  *  2. A discrete mutation while idle (style slider write routed through
  *     governorRequestRender) → at least one render, then settles again.
  *  3. Camera movement while idle → renders happen (Cesium-native path).
- *  4. Flights enabled → continuous mode (postRender cadence ≈ rAF cadence,
+ *  4. Flights enabled → continuous mode, capped to about half the rAF cadence
+ *     while the camera is parked; full rate during camera movement, flyTo,
+ *     tracking and beside a non-fleet holder (postRender cadence,
  *     and ≥5× the idle count over the same window).
  *  5. Flights disabled again → back to idle (near-zero fires).
  *  6. Governor diagnostics agree with the mode at every step.
@@ -385,8 +387,90 @@ try {
   const active = await countFrames(5_000);
   const d4 = await diag();
   check('governor reports continuous mode with flights on', d4?.mode === 'continuous', d4);
-  check('flights-on cadence ≈ rAF cadence (≥70%)', active.renders >= active.rafs * 0.7, active);
+  const halfRate = (f) => f.renders >= f.rafs * 0.35 && f.renders <= f.rafs * 0.65;
+  const fullRate = (f) => f.renders >= f.rafs * 0.7;
+  /** What decided the rate, so a failed cadence check explains itself. */
+  const rateState = () => page.evaluate(async () => {
+    const { viewer, getRenderGovernorDiagnostics } = window.__godsEyeView;
+    const from = viewer.camera.positionWC.clone();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const to = viewer.camera.positionWC;
+    return {
+      targetFrameRate: viewer.targetFrameRate,
+      holds: getRenderGovernorDiagnostics().holds,
+      cameraMovedM: Math.round(Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z)),
+    };
+  });
+  const homeView = await page.evaluate(() => {
+    const { camera } = window.__godsEyeView.viewer;
+    const { x, y, z } = camera.positionWC;
+    return { position: { x, y, z }, heading: camera.heading, pitch: camera.pitch, roll: camera.roll };
+  });
+  check('parked flights-on cadence is capped (35–65% of rAF)', halfRate(active), { ...active, ...(await rateState()) });
   check('flights-on renders ≥5× idle renders', active.renders >= Math.max(1, idle.renders) * 5, { active: active.renders, idle: idle.renders });
+
+  // ── 4b. the cap lifts for movement, tracking and other holders ─────────
+  const dragged = await Promise.all([
+    countFrames(2_500),
+    page.evaluate(() => new Promise((resolve) => {
+      const v = window.__godsEyeView.viewer;
+      let steps = 0;
+      const id = setInterval(() => {
+        v.camera.moveForward(50);
+        steps += 1;
+        if (steps >= 45) { clearInterval(id); resolve(true); }
+      }, 60);
+    })),
+  ]).then(([frames]) => frames);
+  check('a moving camera renders at full rate with flights on', fullRate(dragged), dragged);
+  await new Promise((r) => setTimeout(r, 3_000));
+  const parkedAgain = await countFrames(3_000);
+  check('the cap returns once the camera settles', halfRate(parkedAgain), { ...parkedAgain, ...(await rateState()) });
+  await page.evaluate(() => {
+    const v = window.__godsEyeView.viewer;
+    const there = v.camera.positionWC.clone();
+    v.camera.moveBackward(400_000);
+    v.camera.flyTo({ destination: there, duration: 5 });
+  });
+  const flying = await countFrames(3_000);
+  check('a camera flight renders at full rate', fullRate(flying), flying);
+  await new Promise((r) => setTimeout(r, 6_000));
+  const tracked = await page.evaluate(() => {
+    const layer = window.__godsEyeView.dataManager.layers.get('flights').module;
+    const target = layer.getAllPositions(1)[0];
+    return Boolean(target && layer.trackById(target.id, { origin: 'user' }));
+  });
+  await new Promise((r) => setTimeout(r, 10_000));
+  const following = await countFrames(5_000);
+  const dTrack = await diag();
+  check('tracking an aircraft takes the tracked-entity hold', tracked && dTrack?.holds.includes('tracked-entity'), { tracked, diag: dTrack?.holds });
+  check('tracking renders at full rate', fullRate(following), following);
+  await page.evaluate(() => {
+    window.__godsEyeView.dataManager.layers.get('flights').module.stopTracking({ origin: 'user' });
+  });
+  // Return to the parked view first. After some tracked aircraft the released
+  // camera's `up` vector keeps changing by float noise, Cesium never raises
+  // moveEnd, and the cap stays lifted until the view is set again. Which
+  // aircraft is tracked depends on the live feed, so this check covers the hold
+  // release, not that drift (see docs/CURRENT-STATE.md).
+  await page.evaluate((home) => {
+    const { camera } = window.__godsEyeView.viewer;
+    const { x, y, z } = home.position;
+    const destination = Object.assign(camera.positionWC.clone(), { x, y, z });
+    camera.setView({ destination, orientation: { heading: home.heading, pitch: home.pitch, roll: home.roll } });
+  }, homeView);
+  await new Promise((r) => setTimeout(r, 5_000));
+  const released = await countFrames(3_000);
+  check('the cap returns after tracking stops', halfRate(released), { ...released, ...(await rateState()) });
+  await page.evaluate(async () => {
+    await window.__godsEyeView.dataManager.setEnabled('satellites', true, { origin: 'user' });
+  });
+  await new Promise((r) => setTimeout(r, 5_000));
+  const mixed = await countFrames(3_000);
+  check('a non-fleet holder beside flights keeps full rate', fullRate(mixed), mixed);
+  await page.evaluate(async () => {
+    await window.__godsEyeView.dataManager.setEnabled('satellites', false, { origin: 'user' });
+  });
 
   // ── 5. flights disabled → idle again ──────────────────────────────────
   await page.evaluate(async () => {

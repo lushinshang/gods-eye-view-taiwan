@@ -3,6 +3,7 @@ import test from 'node:test';
 import { composeCatalog, coreTools } from '../index.js';
 import { LiveSourceError } from '../../sources/live/contract.js';
 import { createVesselSource } from '../../sources/live/standalone.js';
+import { createToolServices } from '../services.js';
 import { AISSTREAM_CACHE_MAX } from '../../../server/providers/vessels/ais-store.js';
 
 const vessel = (id, latitude, longitude, extra = {}) => ({
@@ -269,6 +270,120 @@ test('an aborted vessel query rejects instead of answering', async () => {
       aborted,
     );
   }
+});
+
+// The real Taiwan adapter over a fake `/api/taiwan-vessels` answer.
+const mpb = (status, ships = ['416000001']) =>
+  createToolServices({
+    appUrl: 'http://localhost',
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          rows: ships.map((mmsi) => ({
+            mmsi,
+            lat: 22.6,
+            lon: 120.3,
+            type: 'Cargo',
+            categoryKey: 'cargo',
+            name: 'TW ONE',
+          })),
+          data_health: { status },
+          lastUpdated: new Date(0).toISOString(),
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      ),
+  }).taiwanVessels;
+const queries = (taiwanVessels, ais = vessels()) =>
+  composeCatalog({
+    tools: coreTools,
+    services: { vessels: ais, ...(taiwanVessels ? { taiwanVessels } : {}) },
+  });
+const STALE = /\(data may be stale\)\.$/;
+const silentAis = vessels({ records: [], freshness: 'stale' });
+
+test('a healthy Taiwan feed reads as live', async () => {
+  const answer = await queries(mpb('ok')).call('taiwan_vessels_in_area', {});
+  assert.equal(answer.data.freshness, 'live');
+  assert.doesNotMatch(answer.summary, STALE);
+});
+
+test('a Taiwan feed that never answered is unavailable', async () => {
+  await assert.rejects(
+    queries(mpb('source_error', [])).call('taiwan_vessels_in_area', {}),
+    { code: 'unavailable' },
+  );
+});
+
+test('retained Taiwan ships read as stale', async () => {
+  const catalog = queries(mpb('stale'));
+  for (const [tool, args] of [
+    ['taiwan_vessels_in_area', {}],
+    ['vessels_in_area', { area: kaohsiung }],
+    ['find_vessel', { mmsi: '416000001' }],
+  ]) {
+    const answer = await catalog.call(tool, args);
+    assert.equal(answer.data.freshness, 'stale', tool);
+    assert.match(answer.summary, STALE, tool);
+  }
+});
+
+test('stale Taiwan data does not age an area it has no ship in', async () => {
+  const answer = await queries(mpb('stale')).call('vessels_in_area', {
+    area: bay,
+  });
+  assert.equal(answer.data.freshness, 'current');
+  assert.doesNotMatch(answer.summary, STALE);
+});
+
+test('a global feed that delivers nothing counts as failed', async () => {
+  const catalog = queries(mpb('ok'), silentAis);
+  await assert.rejects(catalog.call('vessels_in_area', { area: bay }), {
+    code: 'unavailable',
+  });
+  const answer = await catalog.call('vessels_in_area', { area: kaohsiung });
+  assert.match(answer.summary, PARTIAL);
+  assert.deepEqual(answer.data.unavailable_feeds, ['global AIS']);
+});
+
+test('retained global positions stay stale beside live Taiwan data', async () => {
+  const catalog = queries(mpb('ok'), vessels({ freshness: 'stale' }));
+  const answer = await catalog.call('vessels_in_area', { area: bay });
+  assert.equal(answer.data.freshness, 'stale');
+  assert.match(answer.summary, STALE);
+});
+
+test('a missing feed is named, and only when one is missing', async () => {
+  const healthy = await queries(mpb('ok')).call('vessels_in_area', {
+    area: bay,
+  });
+  assert.equal(healthy.data.unavailable_feeds, undefined);
+  const alone = await queries(null).call('vessels_in_area', { area: bay });
+  assert.equal(alone.data.unavailable_feeds, undefined);
+  for (const [tool, args] of [
+    ['vessels_in_area', { area: bay }],
+    ['find_vessel', { mmsi: '366999712' }],
+  ]) {
+    const answer = await queries(mpb('source_error', [])).call(tool, args);
+    assert.deepEqual(answer.data.unavailable_feeds, ['Taiwan MPB'], tool);
+  }
+  const keyless = await fallback().call('find_vessel', { mmsi: '416000001' });
+  assert.deepEqual(keyless.data.unavailable_feeds, ['global AIS']);
+});
+
+test('an unmatched search rests on every feed it searched', async () => {
+  const answer = await queries(mpb('stale')).call('find_vessel', {
+    mmsi: '999999999',
+  });
+  assert.equal(answer.data.total, 0);
+  assert.equal(answer.data.freshness, 'stale');
+  assert.match(answer.summary, STALE);
+});
+
+test('an area answered with fresh Taiwan ships reads as live', async () => {
+  const answer = await queries(mpb('ok')).call('vessels_in_area', {
+    area: kaohsiung,
+  });
+  assert.equal(answer.data.freshness, 'live');
 });
 
 test('vessel searches ask for every vessel the server retains', async () => {

@@ -21,6 +21,7 @@ import {
   thinEvenly,
 } from '../results.js';
 import { normalizeVesselType } from '../../data/vesselTypes.js';
+import { LiveSourceError } from '../../sources/live/contract.js';
 
 const MMSI_SCHEMA = Object.freeze({
   type: 'string',
@@ -78,7 +79,8 @@ function vesselRow(record, from) {
  * Also merges Taiwan MOTC MPB live vessels (`services.taiwanVessels`) when
  * available so `vessels_in_area` and `find_vessel` cover Taiwan's 9,000+ ships.
  * A failed global read is returned as `aisError`, so each tool can tell
- * whether the Taiwan rows are enough to answer.
+ * whether the Taiwan rows are enough to answer. `freshness` stays the global
+ * feed's; `answered` folds the Taiwan feed's `taiwanStale` into it.
  */
 async function readVessels(services, signal, area) {
   const unlessAborted = (fallback) => (error) => {
@@ -103,6 +105,15 @@ async function readVessels(services, signal, area) {
           },
           { signal },
         )
+        .then((snapshot) => {
+          // A feed that is not delivering and retains nothing has no answer.
+          if (snapshot?.freshness === 'stale' && !snapshot.records?.length)
+            throw new LiveSourceError(
+              'unavailable',
+              'AIS feed is not delivering and holds no vessels',
+            );
+          return snapshot;
+        })
         .catch(
           unlessAborted((aisError) => ({
             aisError,
@@ -115,7 +126,7 @@ async function readVessels(services, signal, area) {
   const taiwanPromise = services.taiwanVessels
     ? services.taiwanVessels
         .getSnapshot({ signal })
-        .catch(unlessAborted(() => ({ rows: [] })))
+        .catch(unlessAborted(() => ({ rows: [], missing: true })))
     : Promise.resolve({ rows: [] });
 
   const [snapshot, twSnapshot] = await Promise.all([
@@ -125,7 +136,8 @@ async function readVessels(services, signal, area) {
   const baseRecords = Array.isArray(snapshot?.records) ? snapshot.records : [];
   const twRows = Array.isArray(twSnapshot?.rows) ? twSnapshot.rows : [];
 
-  if (twRows.length === 0) return snapshot;
+  const taiwanMissing = Boolean(twSnapshot?.missing);
+  if (twRows.length === 0) return { ...snapshot, taiwanMissing };
 
   const seenMmsi = new Set(baseRecords.map((r) => String(r.id)));
   const merged = [...baseRecords];
@@ -146,11 +158,19 @@ async function readVessels(services, signal, area) {
       snapshot?.observedAtMs || 0,
       twSnapshot?.observedAtMs || 0,
     ),
-    freshness:
-      twSnapshot?.freshness === 'live'
-        ? 'live'
-        : (snapshot?.freshness ?? 'live'),
+    taiwanStale: twSnapshot?.freshness === 'stale',
   };
+}
+
+// An answer is stale when the global feed is, or when it rests on Taiwan rows
+// that are; a stale Taiwan feed says nothing about waters it has no ship in.
+function answered(snapshot, covered) {
+  const fromTaiwan = covered.some((record) => record.source === 'MOTC_MPB');
+  let { freshness } = snapshot;
+  if (freshness === 'stale' || (fromTaiwan && snapshot.taiwanStale))
+    freshness = 'stale';
+  else if (fromTaiwan) freshness = 'live';
+  return { ...snapshot, freshness };
 }
 
 function snapshotInfo(snapshot) {
@@ -160,6 +180,18 @@ function snapshotInfo(snapshot) {
     observed_at: isoTime(snapshot.observedAtMs),
     freshness: snapshot.freshness ?? 'unknown',
   };
+}
+
+const staleNote = (snapshot) =>
+  snapshot.freshness === 'stale' ? ' (data may be stale)' : '';
+
+// The feeds that did not answer, as the briefs read them.
+function missingFeeds(snapshot) {
+  const feeds = [
+    ...(snapshot.aisError ? ['global AIS'] : []),
+    ...(snapshot.taiwanMissing ? ['Taiwan MPB'] : []),
+  ];
+  return feeds.length ? { unavailable_feeds: feeds } : {};
 }
 
 // Set on an answer the Taiwan rows gave while the global AIS read failed.
@@ -217,6 +249,7 @@ export const vesselsInArea = defineTool({
       )
       .map((record) => vesselRow(record, center))
       .sort((a, b) => a.distance_km - b.distance_km);
+    const state = answered(snapshot, inside);
     const kind = args.type ? `${args.type} vessel` : 'vessel';
     const groups = args.group_by ? breakdown(rows, args.group_by) : null;
     return {
@@ -224,7 +257,8 @@ export const vesselsInArea = defineTool({
         `${countNoun(rows.length, kind)} in ${area.label}` +
         (groups ? breakdownPhrase(groups, args.group_by) : '') +
         partialNote(snapshot) +
-        (snapshot.freshness === 'stale' ? ' (data may be stale).' : '.'),
+        staleNote(state) +
+        '.',
       data: {
         view: suggestView(services, { area, layers: ['ais-live-vessels'] }),
         ...capRows(rows, args.limit),
@@ -232,7 +266,8 @@ export const vesselsInArea = defineTool({
         ...(args.stats
           ? { stats: { speed_mps: numericSummary(rows, 'speed_mps') } }
           : {}),
-        ...snapshotInfo(snapshot),
+        ...snapshotInfo(state),
+        ...missingFeeds(snapshot),
       },
     };
   },
@@ -270,16 +305,20 @@ export const findVessel = defineTool({
       name: (record) => String(record.name).toUpperCase().includes(wanted),
     }[key];
     const snapshot = await readVessels(services, signal);
-    const rows = snapshot.records
-      .filter(matches)
-      .map((record) => vesselRow(record));
+    const found = snapshot.records.filter(matches);
+    const rows = found.map((record) => vesselRow(record));
     // Without global AIS, a ship the Taiwan rows lack may still be reported.
     if (snapshot.aisError && !rows.length) throw snapshot.aisError;
+    // With no match, every feed searched stands behind the answer.
+    const state = answered(snapshot, found.length ? found : snapshot.records);
     return {
-      summary: rows.length
-        ? `Found ${countNoun(rows.length, 'vessel')} with ${key} ${args[key]}` +
-          `${partialNote(snapshot)}.`
-        : `No vessel with ${key} ${args[key]} is currently reported.`,
+      summary:
+        (rows.length
+          ? `Found ${countNoun(rows.length, 'vessel')} with ${key} ${args[key]}`
+          : `No vessel with ${key} ${args[key]} is currently reported`) +
+        partialNote(snapshot) +
+        staleNote(state) +
+        '.',
       data: {
         // Ships cannot be followed from a link; one match is framed closely.
         view:
@@ -291,7 +330,8 @@ export const findVessel = defineTool({
               })
             : null,
         ...capRows(rows, args.limit),
-        ...snapshotInfo(snapshot),
+        ...snapshotInfo(state),
+        ...missingFeeds(snapshot),
       },
     };
   },
@@ -416,6 +456,7 @@ export const taiwanVesselsInArea = defineTool({
       summary:
         `${countNoun(rows.length, kind)} in ${area.label}` +
         (groups.length ? breakdownPhrase(groups, 'tw_category') : '') +
+        staleNote(snapshot) +
         '.',
       data: {
         view: suggestView(services, { area, layers: ['ais-live-vessels'] }),

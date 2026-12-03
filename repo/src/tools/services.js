@@ -28,6 +28,7 @@ import { createTransitSource } from '../layers/transit/source.js';
 import { createWeatherSource } from '../layers/weather/source.js';
 import { createWindSource } from '../layers/wind/source.js';
 import { createApplicationRequestServices } from '../services/requests.js';
+import { LiveSourceError } from '../sources/live/contract.js';
 import { createEventPackSource } from '../sources/eventPacks.js';
 import { createInfrastructureSource } from '../sources/infrastructureData.js';
 import {
@@ -128,6 +129,11 @@ function createTaiwanVesselService({ fetchImpl }) {
         throw new Error(`Taiwan vessels HTTP ${response.status}`);
       }
       const payload = await response.json();
+      const health = payload?.data_health?.status;
+      // No fetch from the bureau has ever succeeded, so there is nothing to
+      // report, not "no ships".
+      if (health === 'source_error')
+        throw new LiveSourceError('unavailable', 'Taiwan MPB feed has no data');
       const rawRows = Array.isArray(payload?.rows) ? payload.rows : [];
       const observedAtMs = payload?.lastUpdated
         ? Date.parse(payload.lastUpdated) || Date.now()
@@ -163,7 +169,7 @@ function createTaiwanVesselService({ fetchImpl }) {
         source: payload?.source ?? 'MOTC Taiwan MPB',
         coverage: 'Taiwan Strait & Surrounding Waters',
         observedAtMs,
-        freshness: 'live',
+        freshness: health === 'stale' ? 'stale' : 'live',
       };
     },
 

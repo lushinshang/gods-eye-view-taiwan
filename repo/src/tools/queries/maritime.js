@@ -53,7 +53,7 @@ function vesselRow(record, from) {
     name: text(record.name),
     imo: text(record.imo),
     ...(record.callSign ? { call_sign: text(record.callSign) } : {}),
-    type: vesselType(record.type) ?? text(record.type),
+    type: vesselType(record.type),
     ...(record.twType ? { tw_category: record.twType } : {}),
     ...(record.twCategoryName
       ? { tw_category_name: record.twCategoryName }
@@ -77,8 +77,14 @@ function vesselRow(record, from) {
  * Every vessel the source retains, or with `area`, every vessel around it.
  * Also merges Taiwan MOTC MPB live vessels (`services.taiwanVessels`) when
  * available so `vessels_in_area` and `find_vessel` cover Taiwan's 9,000+ ships.
+ * A failed global read is returned as `aisError`, so each tool can tell
+ * whether the Taiwan rows are enough to answer.
  */
 async function readVessels(services, signal, area) {
+  const unlessAborted = (fallback) => (error) => {
+    if (signal?.aborted) throw error;
+    return fallback(error);
+  };
   const center = area ? areaCenter(area) : null;
   const globalPromise = services.vessels
     ? services.vessels
@@ -97,11 +103,19 @@ async function readVessels(services, signal, area) {
           },
           { signal },
         )
-        .catch(() => ({ records: [], freshness: 'unknown' }))
+        .catch(
+          unlessAborted((aisError) => ({
+            aisError,
+            records: [],
+            freshness: 'unknown',
+          })),
+        )
     : Promise.resolve({ records: [], freshness: 'unknown' });
 
   const taiwanPromise = services.taiwanVessels
-    ? services.taiwanVessels.getSnapshot({ signal }).catch(() => ({ rows: [] }))
+    ? services.taiwanVessels
+        .getSnapshot({ signal })
+        .catch(unlessAborted(() => ({ rows: [] })))
     : Promise.resolve({ rows: [] });
 
   const [snapshot, twSnapshot] = await Promise.all([
@@ -148,6 +162,10 @@ function snapshotInfo(snapshot) {
   };
 }
 
+// Set on an answer the Taiwan rows gave while the global AIS read failed.
+const partialNote = (snapshot) =>
+  snapshot.aisError ? ' (global AIS unavailable; Taiwan MPB data only)' : '';
+
 export const vesselsInArea = defineTool({
   name: 'vessels_in_area',
   title: 'Vessels in an area',
@@ -186,12 +204,16 @@ export const vesselsInArea = defineTool({
     const center = areaCenter(area);
     const snapshot = await readVessels(services, signal, area);
     const wanted = args.type?.toLowerCase();
-    const rows = snapshot.records
+    const inside = snapshot.records.filter((record) =>
+      areaContains(area, { lat: record.latitude, lon: record.longitude }),
+    );
+    // Without global AIS, an area holding no ship at all is not covered.
+    if (snapshot.aisError && !inside.length) throw snapshot.aisError;
+    const rows = inside
       .filter(
         (record) =>
-          areaContains(area, { lat: record.latitude, lon: record.longitude }) &&
-          (!wanted ||
-            (vesselType(record.type) ?? '').toLowerCase().includes(wanted)),
+          !wanted ||
+          (vesselType(record.type) ?? '').toLowerCase().includes(wanted),
       )
       .map((record) => vesselRow(record, center))
       .sort((a, b) => a.distance_km - b.distance_km);
@@ -201,6 +223,7 @@ export const vesselsInArea = defineTool({
       summary:
         `${countNoun(rows.length, kind)} in ${area.label}` +
         (groups ? breakdownPhrase(groups, args.group_by) : '') +
+        partialNote(snapshot) +
         (snapshot.freshness === 'stale' ? ' (data may be stale).' : '.'),
       data: {
         view: suggestView(services, { area, layers: ['ais-live-vessels'] }),
@@ -250,9 +273,12 @@ export const findVessel = defineTool({
     const rows = snapshot.records
       .filter(matches)
       .map((record) => vesselRow(record));
+    // Without global AIS, a ship the Taiwan rows lack may still be reported.
+    if (snapshot.aisError && !rows.length) throw snapshot.aisError;
     return {
       summary: rows.length
-        ? `Found ${countNoun(rows.length, 'vessel')} with ${key} ${args[key]}.`
+        ? `Found ${countNoun(rows.length, 'vessel')} with ${key} ${args[key]}` +
+          `${partialNote(snapshot)}.`
         : `No vessel with ${key} ${args[key]} is currently reported.`,
       data: {
         // Ships cannot be followed from a link; one match is framed closely.

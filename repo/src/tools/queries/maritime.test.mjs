@@ -182,6 +182,95 @@ test('a missing AIS key surfaces as an unavailable feed', async () => {
   );
 });
 
+const kaohsiung = { lat: 22.6, lon: 120.3, radius_km: 20 };
+const keylessAis = {
+  getSnapshot: async () => {
+    throw new LiveSourceError('unavailable', 'AISSTREAM_API_KEY not set');
+  },
+};
+const taiwan = (rows) => ({
+  getSnapshot: async () => ({
+    rows,
+    source: 'MOTC Taiwan MPB',
+    observedAtMs: Date.UTC(2026, 0, 1),
+    freshness: 'live',
+  }),
+});
+const taiwanShip = vessel('416000001', 22.6, 120.3);
+const unavailable = (error) =>
+  error.code === 'unavailable' && error.message === 'AISSTREAM_API_KEY not set';
+const PARTIAL = /\(global AIS unavailable; Taiwan MPB data only\)\.$/;
+const fallback = (rows = [taiwanShip], ais = keylessAis) =>
+  composeCatalog({
+    tools: coreTools,
+    services: { vessels: ais, taiwanVessels: taiwan(rows) },
+  });
+
+test('without global AIS, a covered area answers from Taiwan data', async () => {
+  const cargo = await fallback().call('vessels_in_area', {
+    area: kaohsiung,
+    type: 'cargo',
+  });
+  assert.equal(cargo.data.total, 1);
+  const tanker = await fallback().call('vessels_in_area', {
+    area: kaohsiung,
+    type: 'tanker',
+  });
+  assert.equal(tanker.data.total, 0);
+  const found = await fallback().call('find_vessel', { mmsi: '416000001' });
+  assert.equal(found.data.total, 1);
+});
+
+test('answers from Taiwan data alone say global AIS is missing', async () => {
+  const area = await fallback().call('vessels_in_area', { area: kaohsiung });
+  assert.match(area.summary, PARTIAL);
+  const found = await fallback().call('find_vessel', { mmsi: '416000001' });
+  assert.match(found.summary, PARTIAL);
+  const healthy = fallback([taiwanShip], vessels());
+  const normal = await healthy.call('vessels_in_area', { area: bay });
+  assert.doesNotMatch(normal.summary, /global AIS unavailable/);
+});
+
+test('without global AIS, an uncovered area is unavailable', async () => {
+  await assert.rejects(
+    fallback().call('vessels_in_area', { area: bay }),
+    unavailable,
+  );
+  await assert.rejects(
+    fallback([]).call('vessels_in_area', { area: kaohsiung }),
+    unavailable,
+  );
+});
+
+test('without global AIS, an unmatched vessel search is unavailable', async () => {
+  await assert.rejects(
+    fallback().call('find_vessel', { mmsi: '366999712' }),
+    unavailable,
+  );
+});
+
+test('an aborted vessel query rejects instead of answering', async () => {
+  for (const aborted of ['vessels', 'taiwanVessels']) {
+    const controller = new AbortController();
+    const services = { vessels: vessels(), taiwanVessels: taiwan([]) };
+    services[aborted] = {
+      getSnapshot: async () => {
+        controller.abort();
+        throw controller.signal.reason;
+      },
+    };
+    await assert.rejects(
+      composeCatalog({ tools: coreTools, services }).call(
+        'vessels_in_area',
+        { area: bay },
+        { signal: controller.signal },
+      ),
+      { name: 'AbortError' },
+      aborted,
+    );
+  }
+});
+
 test('vessel searches ask for every vessel the server retains', async () => {
   const requested = [];
   const source = createVesselSource({

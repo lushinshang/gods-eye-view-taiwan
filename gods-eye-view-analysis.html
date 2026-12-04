@@ -996,12 +996,12 @@
 
         <h3>B. 實機渲染截圖存證（由 uv Playwright 自動捕捉）</h3>
         <figure class="svg-figure">
-          <img src="test-results/02_shader_nvg.png" alt="God's Eye View CRT 復古螢幕濾鏡實測截圖" style="width:100%; border-radius:8px; display:block;">
+          <div role="note" style="font-size:13px;line-height:1.7;color:#cbd5e1;background:#111c27;border:1px dashed #64748b;border-radius:8px;padding:22px 14px;text-align:center;overflow-wrap:anywhere">原始截圖未納入版控（<code>test-results/02_shader_nvg.png</code>），此處不以其他畫面代替。</div>
           <figcaption>▲ 實機截圖 1：奧斯汀德州州議會上空 CRT 復古掃描線濾鏡與情報 HUD 渲染</figcaption>
         </figure>
 
         <figure class="svg-figure">
-          <img src="test-results/03_shader_flir.png" alt="God's Eye View NVG 夜視濾鏡實測截圖" style="width:100%; border-radius:8px; display:block;">
+          <img src="manuals/img/08-nvg.jpg" alt="God's Eye View NVG 夜視濾鏡實測截圖" style="width:100%; border-radius:8px; display:block;"><div style="font-size:12px;line-height:1.6;color:#fbbf24;background:#1c1606;border:1px dashed #fbbf24;border-radius:6px;padding:6px 10px;margin:6px 0">📷 2026-12-04 重建後補拍，非原始存證；視角與數字可能和圖說不同。</div>
           <figcaption>▲ 實機截圖 2：Surveillance / NVG PVS-14 綠磷光夜視鏡濾鏡與動態暗角光圈（Scope Mask）</figcaption>
         </figure>
 
@@ -1010,7 +1010,7 @@
 open http://localhost:4173
 
 # 2. 查看容器即時日誌（例如查看 CCTV 或航班拉取情形）
-cd /Users/lanss/projects/2_Practice/tools/1151104_gods-eye-view/repo
+cd repo   # 在專案根目錄下執行
 docker compose logs -f
 
 # 3. 停止與關閉容器（不遺失快取與設定）
@@ -1043,13 +1043,13 @@ docker compose up -d</code></pre>
         </figure>
 
         <figure class="svg-figure">
-          <img src="test-results/16_screen_space_13px_overview.png" alt="Screen-Space 13.4px 修正後鳥瞰臺灣海峽" style="width:100%; border-radius:8px; display:block;">
+          <img src="manuals/img/01-overview.jpg" alt="Screen-Space 13.4px 修正後鳥瞰臺灣海峽" style="width:100%; border-radius:8px; display:block;"><div style="font-size:12px;line-height:1.6;color:#fbbf24;background:#1c1606;border:1px dashed #fbbf24;border-radius:6px;padding:6px 10px;margin:6px 0">📷 2026-12-04 重建後補拍，非原始存證；視角與數字可能和圖說不同。</div>
           <figcaption>▲ 成功修正存證：Screen-Space 13.4px 螢幕固定縮放，海峽開闊清爽，商船航向羅盤針分明</figcaption>
         </figure>
 
         <h3>B. 雙面板人機工效戰情台實測</h3>
         <figure class="svg-figure">
-          <img src="test-results/08_tw_vessels_panel_all.png" alt="臺灣海峽專精戰情台面板展開與 8 大分類勾選" style="width:100%; border-radius:8px; display:block;">
+          <img src="manuals/img/12-vessel.jpg" alt="臺灣海峽專精戰情台面板展開與 8 大分類勾選" style="width:100%; border-radius:8px; display:block;"><div style="font-size:12px;line-height:1.6;color:#fbbf24;background:#1c1606;border:1px dashed #fbbf24;border-radius:6px;padding:6px 10px;margin:6px 0">📷 2026-12-04 重建後補拍，非原始存證；視角與數字可能和圖說不同。</div>
           <figcaption>▲ 右側臺灣專精台展開：8 大船型即時艘數徽章、多重勾選過濾與單船情報卡片聯動</figcaption>
         </figure>
 

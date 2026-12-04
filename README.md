@@ -3,8 +3,11 @@
 > **現代化 3D 地球態勢感知中樞 × 臺灣交通部航港局（MOTC MPB）9,000+ 艘官方即時雷達數據對接**  
 > 融合幾十年分散式 GIS / C4ISR 防禦雷達工程底蘊與 2026+ AI 時代（Agentic / MCP / 多模態 Vision）架構演進規劃。
 
+> **來源與致謝**：原始專案 God's Eye View © 2026 [Bilawal Sidhu](https://github.com/bilawalsidhu)（[MIT 授權](repo/LICENSE)），上游維護者另有 [Sameh Khamis](https://github.com/samehkhamis)。
+> 本儲存庫 [lushinshang/gods-eye-view-taiwan](https://github.com/lushinshang/gods-eye-view-taiwan) 是臺灣海域延伸版，用於在不同筆電之間同步與重建。
+
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Live%20Docs-38bdf8?style=flat&logo=github)](https://lushinshang.github.io/gods-eye-view-taiwan/)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](repo/LICENSE)
 
 🌐 **GitHub Pages 線上直接瀏覽**：[https://lushinshang.github.io/gods-eye-view-taiwan/](https://lushinshang.github.io/gods-eye-view-taiwan/)
 
@@ -16,6 +19,9 @@
 
 | 文件名稱 | 線上 GitHub Pages 瀏覽 | 檔案路徑 | 顧問規格與核心內容 |
 | :--- | :--- | :--- | :--- |
+| **🧭 系統文件（2026-12-04 重建版）** | [點此線上開啟](https://lushinshang.github.io/gods-eye-view-taiwan/manuals/system.html) | `manuals/system.html` | 架構與資料流動態 SVG、臺灣專屬 API、AI 參謀流程、資料保存與安全界線。 |
+| **🛠️ 維護手冊** | [點此線上開啟](https://lushinshang.github.io/gods-eye-view-taiwan/manuals/maintenance.html) | `manuals/maintenance.html` | 啟停、健康檢查、多台筆電同步、更新、備份與故障排除。 |
+| **🕹️ 操作手冊** | [點此線上開啟](https://lushinshang.github.io/gods-eye-view-taiwan/manuals/operation.html) | `manuals/operation.html` | 實機截圖、畫面分區、圖層、船舶、路況、AI 參謀與快捷鍵。 |
 | **📖 系統發布與使用指南** | [點此線上開啟](https://lushinshang.github.io/gods-eye-view-taiwan/readme.html) | `readme.html` | 一鍵 Docker + uv 啟動指引、8 大船型辨識圖譜、即時更新矩陣、人機工效快捷鍵與 FAQ。 |
 | **🏛️ 現代 C4ISR 系統架構白皮書** | [點此線上開啟](https://lushinshang.github.io/gods-eye-view-taiwan/system-architecture.html) | `system-architecture.html` | 幾十年資深系統分析顧問 × AI 時代全景白皮書：雙軌 API 契約、Texture Atlas 1 Draw Call 合批、Agentic/MCP 演進藍圖。 |
 | **💻 資源實測與移植硬體規格評估** | [點此線上開啟](https://lushinshang.github.io/gods-eye-view-taiwan/system-resource-evaluation.html) | `system-resource-evaluation.html` | 實機壓測數據、三級硬體矩陣速查卡（最低/建議/極致戰情旗艦）、Ubuntu Docker / Win11 WSL2 部署手冊。 |
@@ -67,6 +73,10 @@
 
 ## 🚀 快速啟動指南
 
+**啟動前提**
+- macOS／Linux：需要 git 與 Docker Desktop（或 Docker Engine）。基本功能不需要任何 API 金鑰。
+- AI 戰情參謀（選配）：需要本機 [Ollama](https://ollama.com/) 與模型 `ollama pull gemma4:e4b`（約 9.6 GB）。沒有安裝也能啟動戰情室。
+
 ### 🪟 Windows 極速啟動（免管理者權限雙擊即跑）
 
 公發筆電、沒有 Admin 密碼、沒裝 Docker 也能跑，已在 Windows 11／10 實機驗證。PowerShell（一般權限）複製下面**整行**貼上按 Enter，即依序完成下載 ➔ 解壓 ➔ 進入目錄 ➔ 啟動 `run-no-admin.bat`：
@@ -94,9 +104,13 @@ docker compose up -d
 # 2. 開啟瀏覽器進入戰情室
 open http://localhost:4173
 
-# 3. 查閱本機圖文並茂系統文件
-open readme.html
-open system-architecture.html
+# 3. 查閱本機圖文並茂系統文件（目前位於 repo/，文件在上一層）
+open ../readme.html
+open ../system-architecture.html
+open ../manuals/operation.html
+
+# 停止
+docker compose down -v
 ```
 
 ---
@@ -167,18 +181,18 @@ open system-architecture.html
 
 ## 📦 歷次備份版本與修改說明（Backup & Changelog）
 
-本專案嚴格遵守「每次修改前先完整備份」之工程紀律，所有歷史快照皆保存在 [`backup/`](file:///Users/lanss/projects/2_Practice/tools/1151104_gods-eye-view/backup/) 目錄下，隨時可一鍵還原：
+本專案嚴格遵守「每次修改前先完整備份」之工程紀律。歷史快照位於原開發電腦的 `backup/` 目錄；該目錄**未納入版控**，clone 本儲存庫不會取得，下表僅作修改歷程紀錄。
 
 | 備份階段 | 備份目錄路徑 | 備份檔案清單 (`.bak`) | 修改內容與演進說明 |
 | :--- | :--- | :--- | :--- |
 | **Step 0 (Initial)** | `backup/ais-live.js.bak` | `ais-live.js.bak` | 初始探索階段：首次測試將航港局數據混入原版 `ais-live.js` 前之原始備份。 |
-| **Step 1 (雙軌解耦)** | [`backup/step1/`](file:///Users/lanss/projects/2_Practice/tools/1151104_gods-eye-view/backup/step1/) | `ais-live.js.bak`<br>`local.js.bak`<br>`live.js.bak` | **後端雙軌數據源徹底解耦**：還原 `ais-live.js` 保持全球 AISStream 純粹性；於 `server/local.js` 獨立掛載 `/api/taiwan-vessels` 代理與 40 秒記憶體防擊穿快取。 |
-| **Step 2 (戰情面板)** | [`backup/step2/`](file:///Users/lanss/projects/2_Practice/tools/1151104_gods-eye-view/backup/step2/) | `index.html.bak`<br>`scene.js.bak`<br>`views_index.js.bak` | **右側「臺灣海域船舶」專精戰情台**：掛載 `TaiwanVesselsPanel.vue` 與 `taiwanManager.js`，實作母開關、8 大船型獨立篩選、即時艘數徽章、單船情報卡與抽屜收折手柄。 |
-| **Step 3 (微光學圖標)** | [`backup/step3/`](file:///Users/lanss/projects/2_Practice/tools/1151104_gods-eye-view/backup/step3/) | `taiwanIcons.js.bak` | **Awwwards 級 16 款微光學點陣圖標**：將動態 SVG 光柵化改為預先生成 48×48 PNG（含白金選取態），達成 WebGL Texture Atlas 1 次 Draw Call 合批渲染。 |
-| **Step 4 (尺度治理)** | [`backup/step4/`](file:///Users/lanss/projects/2_Practice/tools/1151104_gods-eye-view/backup/step4/) | `taiwanManager.js.bak` | **Screen-Space 13.4px 固定像素與視距抽稀**：修復 92px 巨型圖標遮蔽海峽事故，鎖定 `scale: 0.28`（13.4px），並配置航行船 8,000km、停泊小船 280km 階梯顯示。 |
-| **Step 5 (MCP 海事打通)** | [`backup/step5/`](file:///Users/lanss/projects/2_Practice/tools/1151104_gods-eye-view/backup/step5/) | `README.md.bak`<br>`readme.html.bak`<br>`services.js.bak`<br>`maritime.js.bak`<br>`index.js.bak` | **台灣航港局 9,000+ 艘船打通本機 MCP Server**：在修改前備份文件與 MCP 工具鏈；新增 `taiwanVessels` 服務與 `taiwan_vessels_in_area` 工具，並擴充 `find_vessel` 支援台灣船隻查詢。 |
-| **Step 6 (台灣陸地動態補完)** | [`backup/step6/`](file:///Users/lanss/projects/2_Practice/tools/1151104_gods-eye-view/backup/step6/) | `README.md.bak`<br>`readme.html.bak`<br>`local.js.bak`<br>`taiwanManager.js.bak`<br>`TaiwanVesselsPanel.vue.bak`<br>`services.js.bak`<br>`index.js.bak`<br>`mobility.js.bak` | **高公局 TISVCloud 國道車速＋即時事件**：新增 `server/providers/traffic/taiwan-traffic.js` 並於 `server/providers/local.js` 掛載 `/api/taiwan-traffic`；面板新增路況開關與徽章；新增 `taiwan_traffic_events` MCP 工具（`queries/taiwanTraffic.js`）。 |
-| **Step 7 (零付費 Ollama gemma4:e4b AI 參謀)** | [`backup/step7/`](file:///Users/lanss/projects/2_Practice/tools/1151104_gods-eye-view/backup/step7/) | `README.md.bak`<br>`readme.html.bak`<br>`compose.yaml.bak`<br>`local.js.bak`<br>`mpb-taiwan.js.bak`<br>`taiwan-traffic.js.bak`<br>`TaiwanVesselsPanel.vue.bak`<br>`tasks.md.bak` | **本機 Ollama `gemma4:e4b` AI 參謀**：新增 `server/providers/ai/*`（retriever／prompt／ollama-client／ollama-advisor）與 `TaiwanAiAdvisor.vue`；`compose.yaml` 加入 `extra_hosts` 與 `OLLAMA_*`；`data_health` 與哨兵值過濾。 |
-| **Step 8 (台灣船舶 7 天滾動歷史航跡庫與資料契約修正)** | [`backup/step8/`](file:///Users/lanss/projects/2_Practice/tools/1151104_gods-eye-view/backup/step8/) | `README.md.bak`<br>`readme.html.bak`<br>`local.js.bak`<br>`live.js.bak`<br>`mpb-taiwan.js.bak`<br>`taiwanManager.js.bak`<br>`TaiwanVesselsPanel.vue.bak`<br>`maritime.js.bak`<br>`services.js.bak`<br>`index.js.bak` | **滾動歷史航跡庫**：新增 `taiwan-tracks.js`（儲存核心、統計、API）與 `taiwan_vessel_track` 工具；`mpb-taiwan.js` 修正型號 33／時區／COG；前端新增航跡折線與庫狀態徽章。 |
-| **Step 9 (免金鑰分層快取與慢速源退避)** | [`backup/step9/`](file:///Users/lanss/projects/2_Practice/tools/1151104_gods-eye-view/backup/step9/) | `taiwan-traffic.js.bak`<br>`README.md.bak`<br>`readme.html.bak` | **PBS 解耦＋1 小時退避、靜態路網 24 小時快取＋過期失敗回退**：修改 `taiwan-traffic.js`，新增 `taiwan-traffic.test.mjs`；冷啟動 6,047 ms → 197 ms。 |
-| **Step 10 (四份 HTML 文件全面更新)** | [`backup/step10/`](file:///Users/lanss/projects/2_Practice/tools/1151104_gods-eye-view/backup/step10/) | `readme.html.bak`<br>`system-architecture.html.bak`<br>`gods-eye-view-summary.html.bak`<br>`gods-eye-view-analysis.html.bak`<br>`README.md.bak` | **文件重構**：重構系統架構白皮書（Mermaid＋SVG），補齊戰情指標、深層技術分析與戰情操作手冊；`evidence/` 保留量測腳本。 |
+| **Step 1 (雙軌解耦)** | `backup/step1/` | `ais-live.js.bak`<br>`local.js.bak`<br>`live.js.bak` | **後端雙軌數據源徹底解耦**：還原 `ais-live.js` 保持全球 AISStream 純粹性；於 `server/local.js` 獨立掛載 `/api/taiwan-vessels` 代理與 40 秒記憶體防擊穿快取。 |
+| **Step 2 (戰情面板)** | `backup/step2/` | `index.html.bak`<br>`scene.js.bak`<br>`views_index.js.bak` | **右側「臺灣海域船舶」專精戰情台**：掛載 `TaiwanVesselsPanel.vue` 與 `taiwanManager.js`，實作母開關、8 大船型獨立篩選、即時艘數徽章、單船情報卡與抽屜收折手柄。 |
+| **Step 3 (微光學圖標)** | `backup/step3/` | `taiwanIcons.js.bak` | **Awwwards 級 16 款微光學點陣圖標**：將動態 SVG 光柵化改為預先生成 48×48 PNG（含白金選取態），達成 WebGL Texture Atlas 1 次 Draw Call 合批渲染。 |
+| **Step 4 (尺度治理)** | `backup/step4/` | `taiwanManager.js.bak` | **Screen-Space 13.4px 固定像素與視距抽稀**：修復 92px 巨型圖標遮蔽海峽事故，鎖定 `scale: 0.28`（13.4px），並配置航行船 8,000km、停泊小船 280km 階梯顯示。 |
+| **Step 5 (MCP 海事打通)** | `backup/step5/` | `README.md.bak`<br>`readme.html.bak`<br>`services.js.bak`<br>`maritime.js.bak`<br>`index.js.bak` | **台灣航港局 9,000+ 艘船打通本機 MCP Server**：在修改前備份文件與 MCP 工具鏈；新增 `taiwanVessels` 服務與 `taiwan_vessels_in_area` 工具，並擴充 `find_vessel` 支援台灣船隻查詢。 |
+| **Step 6 (台灣陸地動態補完)** | `backup/step6/` | `README.md.bak`<br>`readme.html.bak`<br>`local.js.bak`<br>`taiwanManager.js.bak`<br>`TaiwanVesselsPanel.vue.bak`<br>`services.js.bak`<br>`index.js.bak`<br>`mobility.js.bak` | **高公局 TISVCloud 國道車速＋即時事件**：新增 `server/providers/traffic/taiwan-traffic.js` 並於 `server/providers/local.js` 掛載 `/api/taiwan-traffic`；面板新增路況開關與徽章；新增 `taiwan_traffic_events` MCP 工具（`queries/taiwanTraffic.js`）。 |
+| **Step 7 (零付費 Ollama gemma4:e4b AI 參謀)** | `backup/step7/` | `README.md.bak`<br>`readme.html.bak`<br>`compose.yaml.bak`<br>`local.js.bak`<br>`mpb-taiwan.js.bak`<br>`taiwan-traffic.js.bak`<br>`TaiwanVesselsPanel.vue.bak`<br>`tasks.md.bak` | **本機 Ollama `gemma4:e4b` AI 參謀**：新增 `server/providers/ai/*`（retriever／prompt／ollama-client／ollama-advisor）與 `TaiwanAiAdvisor.vue`；`compose.yaml` 加入 `extra_hosts` 與 `OLLAMA_*`；`data_health` 與哨兵值過濾。 |
+| **Step 8 (台灣船舶 7 天滾動歷史航跡庫與資料契約修正)** | `backup/step8/` | `README.md.bak`<br>`readme.html.bak`<br>`local.js.bak`<br>`live.js.bak`<br>`mpb-taiwan.js.bak`<br>`taiwanManager.js.bak`<br>`TaiwanVesselsPanel.vue.bak`<br>`maritime.js.bak`<br>`services.js.bak`<br>`index.js.bak` | **滾動歷史航跡庫**：新增 `taiwan-tracks.js`（儲存核心、統計、API）與 `taiwan_vessel_track` 工具；`mpb-taiwan.js` 修正型號 33／時區／COG；前端新增航跡折線與庫狀態徽章。 |
+| **Step 9 (免金鑰分層快取與慢速源退避)** | `backup/step9/` | `taiwan-traffic.js.bak`<br>`README.md.bak`<br>`readme.html.bak` | **PBS 解耦＋1 小時退避、靜態路網 24 小時快取＋過期失敗回退**：修改 `taiwan-traffic.js`，新增 `taiwan-traffic.test.mjs`；冷啟動 6,047 ms → 197 ms。 |
+| **Step 10 (四份 HTML 文件全面更新)** | `backup/step10/` | `readme.html.bak`<br>`system-architecture.html.bak`<br>`gods-eye-view-summary.html.bak`<br>`gods-eye-view-analysis.html.bak`<br>`README.md.bak` | **文件重構**：重構系統架構白皮書（Mermaid＋SVG），補齊戰情指標、深層技術分析與戰情操作手冊；`evidence/` 保留量測腳本。 |

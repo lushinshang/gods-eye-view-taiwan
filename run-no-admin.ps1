@@ -12,13 +12,21 @@ Write-Host "==========================================================" -Foregro
 $rootDir = $PSScriptRoot
 $runtimeDir = Join-Path $rootDir "runtime"
 $nodeExe = Join-Path $runtimeDir "node.exe"
+$nodeVer = "v24.22.2"
+$lockStamp = Join-Path $rootDir "repo\node_modules\.gev-package-lock.json"
+
+# 便攜版版本不符就整個換掉
+if ((Test-Path $nodeExe) -and ((& $nodeExe -v) -ne $nodeVer)) {
+    Write-Host "`n[1/3] 便攜版 Node.js 不是 $nodeVer，重新下載..." -ForegroundColor Yellow
+    Remove-Item -Recurse -Force $runtimeDir
+}
 
 # 1. 檢查本機是否已有便攜版 Node.js，若無則自動下載
 if (-not (Test-Path $nodeExe)) {
     Write-Host "`n[1/3] 正在下載官方免安裝 Node.js 便攜版 (約 30MB，無需密碼)..." -ForegroundColor Green
     New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
 
-    $nodeZipUrl = "https://nodejs.org/dist/v22.11.0/node-v22.11.0-win-x64.zip"
+    $nodeZipUrl = "https://nodejs.org/dist/$nodeVer/node-$nodeVer-win-x64.zip"
     $zipPath = Join-Path $runtimeDir "node.zip"
     $tempExtract = Join-Path $runtimeDir "temp"
 
@@ -31,6 +39,7 @@ if (-not (Test-Path $nodeExe)) {
 
     # 清理暫存壓縮檔
     Remove-Item -Recurse -Force $tempExtract, $zipPath
+    if (Test-Path $lockStamp) { Remove-Item -Force $lockStamp }
     Write-Host "✅ Node.js 便攜版配置完成！" -ForegroundColor Green
 }
 
@@ -44,9 +53,15 @@ Write-Host "`n[2/3] 檢查執行環境：" -ForegroundColor Green
 $repoDir = Join-Path $rootDir "repo"
 Set-Location $repoDir
 
-if (-not (Test-Path (Join-Path $repoDir "node_modules"))) {
-    Write-Host "`n📦 首次運行，正在安裝依賴套件 (請稍候約 1~2 分鐘)..." -ForegroundColor Yellow
-    & npm install
+$lockFile = Join-Path $repoDir "package-lock.json"
+if (-not (Test-Path $lockStamp) -or (Get-FileHash $lockFile).Hash -ne (Get-FileHash $lockStamp).Hash) {
+    Write-Host "`n📦 首次運行或套件清單有變動，正在安裝依賴套件 (需要幾分鐘)..." -ForegroundColor Yellow
+    & npm ci
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "❌ 套件安裝失敗。請確認網路、關閉其他 Node.js 視窗後再試。" -ForegroundColor Red
+        exit 1
+    }
+    Copy-Item -Force $lockFile $lockStamp
 }
 
 # 4. 自動開啟 Windows 預設瀏覽器進入戰情台

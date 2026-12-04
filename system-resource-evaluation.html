@@ -804,7 +804,7 @@ cd gods-eye-view-taiwan-main
 <ol>
 <li>沒有 <code>runtime\node.exe</code> 時，用 <code>curl.exe -#</code> 帶進度條下載官方便攜版 Node.js，再用 <code>tar.exe</code> 解壓縮、整理到 <code>runtime\</code>。</li>
 <li>把 <code>runtime\</code> 只加進<strong>當前視窗</strong>的 <code>PATH</code>，不碰系統環境變數，所以不需要權限。</li>
-<li>首次執行時在 <code>repo\</code> 跑 <code>npm install</code>，約 1～2 分鐘；之後有 <code>node_modules</code> 就直接跳過。</li>
+<li>首次執行或 <code>package-lock.json</code> 有變動時，在 <code>repo\</code> 跑 <code>npm ci</code>，需要幾分鐘；沒有變動就直接跳過。便攜版 Node.js 版本不符時會先重新下載。</li>
 <li>自動開啟預設瀏覽器到 <code>http://localhost:4173</code>，並以 <code>npm run dev</code> 啟動服務。</li>
 </ol>
 <p>看到 3D 地球就成功。第一次啟動時地球資料還在載入，請多等幾秒。</p>
@@ -897,8 +897,8 @@ winget install -e --id Ollama.Ollama
 <td data-label="官方下載"><a href="https://ollama.com/download/windows">https://ollama.com/download/windows</a></td>
 </tr>
 <tr>
-<td data-label="軟體">Node.js v20／v22 LTS</td>
-<td data-label="安裝檔"><code>node-v22-x64.msi</code></td>
+<td data-label="軟體">Node.js v24 LTS</td>
+<td data-label="安裝檔"><code>node-v24-x64.msi</code></td>
 <td data-label="必要性">備用路線</td>
 <td data-label="用途">不用 Docker 時直接跑專案才需要</td>
 <td data-label="官方下載"><a href="https://nodejs.org/">https://nodejs.org/</a></td>

@@ -93,6 +93,26 @@ fi
 # 2. 進入 repo 目錄並以背景模式啟動容器
 echo "📦 啟動 Docker 容器服務..."
 cd "${REPO_DIR}"
+
+# up -d 不會重建已存在的 image；套件清單變動時要自己重建，否則容器沿用舊的 node_modules。
+# Dockerfile 本身的變動不在比對範圍。
+IMAGE="$(docker compose config --images)"
+if docker image inspect "${IMAGE}" >/dev/null 2>&1; then
+  for f in package.json package-lock.json; do
+    if ! docker run --rm --network none --entrypoint cat "${IMAGE}" "/app/${f}" 2>/dev/null | cmp -s - "${f}"; then
+      echo "🔧 套件清單（${f}）與映像檔不同，重新建置映像檔..."
+      if docker compose build; then
+        # 殘留的舊容器會沿用舊的匿名 volume，連同 volume 移除讓 up 重新建立
+        docker compose down -v >/dev/null 2>&1
+      else
+        echo "⚠️ 映像檔建置失敗，沿用舊的映像檔啟動（套件可能過期）。"
+        echo "   排除問題後重新執行 ./run.sh，會再次嘗試建置。"
+      fi
+      break
+    fi
+  done
+fi
+
 run_detached docker compose up -d
 UP_PID="${DETACHED_PID}"
 wait "${UP_PID}"

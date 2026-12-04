@@ -2,7 +2,7 @@ import asyncio
 import os
 from playwright.async_api import async_playwright
 
-BASE_DIR = "/Users/lanss/projects/2_Practice/tools/1151104_gods-eye-view"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(BASE_DIR, "test-results", "html-qa")
 os.makedirs(OUT_DIR, exist_ok=True)
 
